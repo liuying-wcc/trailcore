@@ -1,6 +1,6 @@
 # Trailcore · 整体架构与模块设计
 
-> **文档类别**：总体架构设计（Architecture Design） · **版本**：2.1 · **状态**：目标架构，不代表源代码已经全部实现  
+> **文档类别**：总体架构设计（Architecture Design） · **版本**：3.0 · **状态**：目标架构，不代表源代码已经全部实现  
 > **统一命名**：仓库、Python 包、CLI 均为 `trailcore`，采用 Python 3.12 / `uv` 单包 / `src/` 布局。  
 > **架构基线**：自研 AgentRuntime + Contracts/Ports + Bootstrap + SQLite（权威事实）/JSONL（投影）/Blob（大对象）。  
 > **规则权威**：完整状态机、事务、权限、执行和故障恢复以 [工程实现规范](../系统架构与工程实现规范/Trailcore_系统架构与工程实现规范.md) 为准。本文件提供工程全景、职责边界与实施映射；不另造第二套协议。
@@ -43,14 +43,14 @@ Trailcore 是一个能够理解代码仓库、提出计划、调用工具、受�
 
 目标能力：
 
-- 多模型接入：Provider、Profile、Model、Router、Adapter 分离，使用统一请求/响应协议。
+- 多模型接入：Provider / Profile / Model / API Protocol 分离；内部统一消息，协议适配器转换原生请求与流式响应。
 - 有界 Agent Loop：模型推理、工具执行、状态变更、预算、取消、审批及恢复具有确定性控制边界。
 - 可靠执行：工具调用前持久化意图，执行结果、消息、事件和 Checkpoint 一致提交。
 - 工作区操作：受控读取、Patch、Bash、Git、Diff、Verification、Snapshot 和 Rewind。
 - 可扩展性：Skills、Hooks、Memory、Commands、MCP、Modes、Planning、Subagents 和 Plugins 按需介入。
 - 可测试性：外部模型、数据库、沙箱和工具均可通过 Fake/Port 替换；关键故障路径具备测试证据。
 
-当前不以完整 RAG 平台、插件市场、跨机器多主调度为第一阶段的前置要求。
+完整 RAG、插件市场与跨机器多主调度不属于核心执行链；不改变必需的安全和数据契约。
 
 ### 1.2 核心架构约束
 
@@ -66,6 +66,8 @@ Trailcore 是一个能够理解代码仓库、提出计划、调用工具、受�
 | A-08 | Session 历史与模型上下文视图分离；Context 每轮按需构建 | 支持长会话和切换模型 |
 | A-09 | WorkspaceSnapshot / Rewind 与 RunCheckpoint / Recovery 分开 | 避免错误回退承诺 |
 | A-10 | 可选扩展不得提升可信 Policy 权限 | 保持可扩展而受控 |
+| A-11 | Session 已提交历史、模型可见视图、Provider 原生状态分离 | 切换模型和恢复时不破坏已确认事实 |
+| A-12 | 模型工具调用来自完整响应中的有序内容块，不保存两份独立工具调用真值 | 防止重复派发 |
 
 ---
 
@@ -100,142 +102,91 @@ Trailcore 是一个能够理解代码仓库、提出计划、调用工具、受�
 
 ### 3.1 完整目标目录
 
-以下是建议的统一目录布局。顶层模块保持稳定；子文件名是实施建议，按功能形成时创建，不要求提前产生空目录或 `pass` 类。
+以下目录是统一的 **Python 单包**源码边界。借鉴 Pi 的 API 层与 Agent 层隔离、Goose 的 Provider 契约与实现分离，不复制二者的多包构建布局。
 
 ```text
 trailcore/
 ├── README.md
 ├── pyproject.toml
 ├── uv.lock
-├── .gitignore
-├── src/
-│   └── trailcore/
-│       ├── __init__.py
-│       ├── __main__.py
-│       ├── contracts/
-│       │   ├── messages.py           # Message / ContentPart
-│       │   ├── runs.py               # Session / Run / Turn / RunState
-│       │   ├── models.py             # ModelRequest / ModelResponse / ModelEvent
-│       │   ├── tools.py              # ToolDefinition / ToolCall / ToolResult
-│       │   ├── execution.py          # ExecutionRecord / Attempt
-│       │   ├── events.py             # PersistedEvent / RunEvent
-│       │   ├── context.py            # ContextSnapshot / CompactionRecord
-│       │   ├── checkpoints.py        # RunCheckpoint
-│       │   ├── config.py             # RunConfigSnapshot
-│       │   └── workspace.py          # WorkspaceChangeSet
-│       ├── ports/
-│       │   ├── model.py              # ModelGatewayPort
-│       │   ├── storage.py            # Store/UoW Ports
-│       │   ├── tools.py              # ToolHandler/Executor Ports
-│       │   ├── sandbox.py            # SandboxPort
-│       │   ├── workspace.py          # WorkspacePort
-│       │   └── security.py           # SecurityPolicyPort
-│       ├── bootstrap/
-│       │   ├── settings.py           # 可信配置入口
-│       │   └── container.py          # Composition Root / DI
-│       ├── interfaces/
-│       │   ├── cli/                  # run / chat / resume / slash commands
-│       │   │   ├── main.py
-│       │   │   ├── commands.py
-│       │   │   └── renderer.py
-│       │   └── api/                  # 可选 HTTP API
-│       ├── app/
-│       │   └── service.py            # ApplicationService
-│       ├── runtime/
-│       │   ├── runner.py             # 有界 Agent Loop
-│       │   ├── state_machine.py      # RunStatus / Phase 迁移
-│       │   ├── budget.py             # Token / 轮次 / 成本限制
-│       │   └── cancellation.py       # 取消传播
-│       ├── sessions/
-│       │   ├── manager.py            # Session 生命周期
-│       │   └── history.py            # 有序历史访问
-│       ├── context/
-│       │   ├── builder.py            # 逐轮 ContextSnapshot
-│       │   ├── selector.py           # 历史证据选择
-│       │   ├── token_budget.py       # 上下文分配
-│       │   └── compaction.py         # 可追溯摘要
-│       ├── models/
-│       │   ├── gateway.py            # 模型调用入口
-│       │   ├── registry.py           # 模型目录与能力
-│       │   ├── profiles.py           # 模型配置快照
-│       │   ├── router.py             # Model Router
-│       │   ├── stream.py             # 完整响应聚合
-│       │   └── providers/            # OpenAI / Anthropic / 兼容协议
-│       ├── tools/
-│       │   ├── registry.py           # 工具发现及元数据
-│       │   ├── schema.py             # 参数 Schema / 校验
-│       │   ├── executor.py           # 授权协调与执行
-│       │   └── builtins/             # Bash、Read、Patch 等
-│       ├── security/
-│       │   ├── policy.py             # 硬策略和最终授权
-│       │   ├── approval.py           # 审批/恢复后复核
-│       │   └── credentials.py        # 凭据引用与脱敏
-│       ├── persistence/
-│       │   ├── sqlite/
-│       │   │   ├── database.py
-│       │   │   ├── unit_of_work.py
-│       │   │   ├── session_store.py
-│       │   │   ├── run_store.py
-│       │   │   ├── message_store.py
-│       │   │   ├── event_store.py
-│       │   │   ├── execution_store.py
-│       │   │   ├── checkpoint_store.py
-│       │   │   ├── outbox_store.py
-│       │   │   └── migrations/
-│       │   ├── jsonl/
-│       │   │   ├── projector.py       # SQLite 已提交事实投影
-│       │   │   ├── reader.py
-│       │   │   └── repair.py
-│       │   └── blob/
-│       │       └── local_store.py     # 内容寻址大对象
-│       ├── recovery/
-│       │   ├── coordinator.py        # 恢复入口
-│       │   ├── replay.py             # 纯状态重放
-│       │   ├── reconciler.py         # UNKNOWN 副作用对账
-│       │   └── lease.py              # 运行租约 / fencing
-│       ├── sandbox/
-│       │   ├── manager.py
-│       │   └── backends/             # local / 后续 remote
-│       ├── workspace/
-│       │   ├── manager.py
-│       │   ├── filesystem.py
-│       │   ├── changeset.py
-│       │   ├── snapshot.py
-│       │   ├── rewind.py
-│       │   └── git.py
-│       ├── events/
-│       │   ├── bus.py
-│       │   └── publisher.py
-│       ├── instructions/            # 项目规则解析
-│       ├── commands/                # 确定性斜杠命令
-│       ├── modes/                   # read-only/plan 等可信上限
-│       ├── skills/                  # Skill 发现、选择与加载
-│       ├── hooks/                   # 生命周期扩展
-│       ├── memory/                  # 长期知识读写与纠错
-│       ├── mcp/                     # MCP 工具适配
-│       ├── attachments/             # 多模态附件解析
-│       ├── code_intelligence/       # AST / LSP / 诊断
-│       ├── verification/            # 运行测试和结果证据
-│       ├── planning/                # 有界任务计划与调度
-│       ├── subagents/               # child Run / 合并
-│       ├── plugins/                 # 插件生命周期和分发（可选）
-│       └── evaluation/              # 离线评测
-├── docs/
-│   ├── 整理架构与模块设计/
-│   │   ├── Trailcore_整体架构与模块设计.md
-│   │   └── assets/architecture/     # 本文 SVG
-│   └── 系统架构与工程实现规范/
-│       ├── Trailcore_系统架构与工程实现规范.md
-│       └── assets/                  # 工程规范 SVG
+├── src/trailcore/
+│   ├── contracts/
+│   │   ├── messages.py           # Message / ContentPart / PersistedMessage
+│   │   ├── models.py             # ModelRequest / ModelResponse / ModelEvent / ModelCapabilities
+│   │   ├── tools.py              # ToolDefinition / ToolCall / ToolResult
+│   │   ├── runs.py               # Run / Turn / RunState / PauseReason
+│   │   ├── execution.py          # ExecutionRecord / ExecutionAttempt
+│   │   ├── events.py             # RunEvent / PersistedEvent
+│   │   ├── context.py            # ContextSnapshot / CompactionRecord
+│   │   ├── provider_state.py     # ProviderStateRef / ProviderScope
+│   │   ├── config.py             # RunConfigSnapshot
+│   │   ├── checkpoints.py        # RunCheckpoint
+│   │   ├── workspace.py          # WorkspaceChangeSet
+│   │   └── security.py           # PolicyDecision
+│   ├── ports/
+│   │   ├── model.py              # ModelGatewayPort / ProviderAdapterPort
+│   │   ├── storage.py            # UoW / Store / ProviderStateStorePort
+│   │   ├── tools.py              # ToolExecutorPort / ToolHandlerPort
+│   │   ├── sandbox.py
+│   │   ├── workspace.py
+│   │   └── security.py
+│   ├── bootstrap/               # Settings / Composition Root
+│   ├── interfaces/cli/          # CLI 输入和渲染
+│   ├── interfaces/api/          # 可选 HTTP API
+│   ├── app/                     # ApplicationService / CommandDispatcher
+│   ├── runtime/                 # AgentRunner / StateMachine / Budget / Cancellation
+│   ├── sessions/                # Session 生命周期 / 完整历史查询
+│   ├── context/
+│   │   ├── builder.py           # 已提交事实与证据生成 ContextSnapshot
+│   │   ├── selector.py          # 历史选择 / 配对
+│   │   ├── model_view.py        # 模型可见消息编译，不修改原始事实
+│   │   ├── token_budget.py
+│   │   └── compaction.py
+│   ├── models/
+│   │   ├── gateway.py           # 模型调用统一入口
+│   │   ├── registry.py          # 逻辑模型与能力
+│   │   ├── provider_catalog.py  # 供应商配置格式与支持协议
+│   │   ├── profiles.py          # Profile 及版本
+│   │   ├── config_resolver.py   # 解析一次请求的配置快照
+│   │   ├── router.py            # 能力和策略路由
+│   │   ├── adapter_registry.py  # adapter_id → 具体协议适配器
+│   │   ├── stream_assembler.py  # 统一 ModelEvent → 完整结果
+│   │   ├── usage.py
+│   │   ├── retry.py
+│   │   └── adapters/
+│   │       ├── openai_responses.py
+│   │       ├── openai_chat.py
+│   │       ├── anthropic_messages.py
+│   │       ├── gemini_generate.py
+│   │       └── bedrock_converse.py  # 适用时实现
+│   ├── tools/                   # Registry / Schema / Executor / Builtins
+│   ├── security/                # Policy / Approval / Credentials
+│   ├── persistence/
+│   │   ├── sqlite/              # UoW / MessageStore / EventStore / Ledger / Checkpoint / Outbox
+│   │   ├── jsonl/               # 已提交事实投影与修复
+│   │   └── blob/                # 内容寻址 Blob / ProviderState 数据
+│   ├── recovery/                # Lease / 纯事件重放 / 外部副作用对账
+│   ├── sandbox/                 # 执行后端与进程控制
+│   ├── workspace/               # 文件操作 / Snapshot / Git / Rewind
+│   ├── events/                  # 事实事件发布 / 临时 UI 流
+│   ├── instructions/  ├── commands/  ├── modes/
+│   ├── skills/        ├── hooks/     ├── memory/
+│   ├── mcp/           ├── attachments/ ├── code_intelligence/
+│   ├── verification/  ├── planning/  ├── subagents/
+│   ├── plugins/       └── evaluation/
 ├── tests/
-│   ├── unit/
-│   ├── contract/
-│   ├── integration/
-│   ├── recovery/
-│   ├── security/
-│   └── e2e/
-└── examples/                        # 随模块能力逐步提供可运行示例
+│   ├── unit/  ├── contract/  ├── integration/
+│   ├── recovery/  ├── security/  └── e2e/
+└── docs/
+    ├── 整理架构与模块设计/
+    │   ├── Trailcore_整体架构与模块设计.md
+    │   └── assets/architecture/*.svg
+    └── 系统架构与工程实现规范/
+        ├── Trailcore_系统架构与工程实现规范.md
+        └── assets/*.svg
 ```
+
+`models/adapters/` 按 **API Protocol** 组织实现，`Provider Profile` 表示连接配置，`ModelEntry` 表示逻辑模型路由。旧路径 `models/providers/`、`models/contracts.py`、`models/stream.py` 不再作为另一套并行实现目录；公共契约只在 `contracts/`。`context/model_view.py` 生成模型可见视图，不能修改原始历史。
 
 ### 3.2 三种完全不同的目录
 
@@ -253,24 +204,22 @@ trailcore/
 
 ### 4.1 基础模块
 
-| 目录 | 主要职责 | 典型输入 → 输出 | 主要协作对象 / 边界 |
-|---|---|---|---|
-| `contracts/` | 全局领域对象和版本化协议 | 领域字段 → 可校验对象 | 不引入基础设施实现 |
-| `ports/` | 对外部能力定义协议 | 统一请求 → 抽象结果 | 只引用 Contracts 与抽象类型 |
-| `bootstrap/` | 配置初始化、依赖注入、生命周期装配 | Settings → ApplicationService | 唯一知道大量具体实现类的位置 |
-| `interfaces/` | CLI / API / TUI 控制入口与用户渲染 | 命令/事件 → 请求/界面 | 不自行实现 Agent Loop |
-| `app/` | 创建/查询/恢复 Run，发起应用级动作 | UserCommand → Run ID / CommandResult | 协调 Identity、Session、UoW、Runner |
-| `runtime/` | AgentRunner、StateMachine、预算、取消、任务终态 | Run ID / 已确认状态 → 调度结果 | 不能直接写 SQL 或调用宿主 Shell |
-| `sessions/` | Session 生命周期与有序消息历史 | Session ID → History | 历史事实与 Context 视图分离 |
-| `context/` | 收集历史与证据、过滤、Token 分配、压缩 | RunState + Sources → ContextSnapshot | 不执行工具、不修改原消息 |
-| `models/` | ModelGateway、Profile、路由、Provider 翻译、流式聚合 | ModelRequest → ModelResponse | 不直接执行 ToolCall 或管理 Run 终态 |
-| `tools/` | 注册工具、Schema、前置校验、审批协调、执行、结果归一化 | ToolCall + Trusted Context → ToolResult | 所有副作用必须通过安全和执行账本 |
-| `security/` | 身份作用域、Policy、审批、凭据/审计 | Actor + Tool + Resource → Decision | 不能被 Skill、Memory 或模型提升权限 |
-| `persistence/` | SQLite UoW、Stores、JSONL、Blob、Outbox | Domain Fact → Committed Fact / Query | SQLite 为唯一在线权威 |
-| `recovery/` | Lease/Fence、Checkpoint 验证、事件重放、UNKNOWN 对账 | Run ID → ResumeDecision | 只重放状态，不重放外部副作用 |
-| `sandbox/` | 进程执行与环境隔离、超时、资源限制 | Authorized Execution → Process Observation | 不决定业务授权 |
-| `workspace/` | 文件访问、PathPolicy、变更快照、Git、Rewind | Authorized FileOperation → ChangeSet | 回退须检查版本/哈希，不能覆盖用户修改 |
-| `events/` | 已提交事实发布、临时流式事件、订阅和诊断 | Committed Event / Delta → UI/Subscriber | EventBus 不是事实来源 |
+| 模块 | 主要职责 | 依赖边界 |
+|---|---|---|
+| `contracts/` | 公共类型、合法组合、序列化和协议版本 | 不依赖第三方 SDK、数据库或模型厂商 |
+| `ports/` | ModelGateway、ProviderAdapter、ToolExecutor、Store、Policy 等抽象接口 | 只引用公共契约 |
+| `bootstrap/` | 依赖装配、生命周期、可信配置 | 唯一组合具体实现 |
+| `interfaces/` + `app/` | CLI/API 输入、确定性命令、创建/恢复 Run | 不拥有 Agent Loop |
+| `runtime/` | 决策循环、Run 状态、预算和取消、工具调度 | 仅消费规范化模型响应；不解析原生 JSON |
+| `sessions/` | Session/Run 历史查询与事实引用 | 不重排或改写已提交消息 |
+| `context/` | 选择事实、保留工具配对、压缩和编译模型可见视图 | 不执行工具，不持有厂商 HTTP 实现 |
+| `models/` | 路由、Profile、能力协商、API 协议适配、流式聚合 | 不决定工具授权，不写运行终态 |
+| `tools/` | 注册、参数 Schema、可信工具执行协调 | 调用前经过 Policy/Approval/Ledger |
+| `security/` | 权限、身份、凭据引用、审批 | 模型与低信任文本不得提升权限 |
+| `persistence/` | SQLite 权威事实/UoW、JSONL 投影、Blob、原生续接状态引用 | 原生数据加访问控制与版本；JSONL 不主导恢复 |
+| `recovery/` | Lease/Fencing、纯状态重放、UNKNOWN 对账 | 不重放 Shell/远端副作用 |
+| `sandbox/` + `workspace/` | 受控进程/文件/Git、快照与回退 | 不自行授予业务权限 |
+| `events/` | 已提交事实通知与临时 UI Delta 通道 | 临时流不能变成权威历史 |
 
 ### 4.2 扩展模块
 
@@ -291,28 +240,23 @@ trailcore/
 | `plugins/` | 扩展安装、启停、声明和能力注册 | Bootstrap / Registry | 不绕过可信 Policy 与契约 |
 | `evaluation/` | 离线评测、质量回归、故障测试 | 测试/开发流程 | 不是一次普通 Run 的必经路径 |
 
-### 4.3 两种关系不要混淆
+### 4.3 三个必须区分的边界
 
-**运行时调用关系**：`Runner → ModelGateway`、`Runner → ToolExecutor`、`ToolExecutor → Tool Handler`。
-
-**源码依赖关系**：`runtime/` 引用 ModelGatewayPort、ToolExecutorPort，而不是导入 `models/providers/openai.py` 或 `persistence/sqlite/database.py`。Bootstrap 在程序启动时把具体实现注入到 Ports。运行时可以调用一个能力，并不意味着源码必须依赖该能力的具体实现类。
+- **静态依赖**：`runtime/` 调用 `ModelGatewayPort`，不能直接导入 OpenAI/Anthropic SDK；`bootstrap/` 注入实现。
+- **模型视图**：`sessions/` 给出完整已提交历史，`context/model_view.py` 将可见部分转换为统一 `Message[]`；`models/adapters/` 再编码为原生 API 请求。
+- **工具执行**：Adapter 只归一化模型意图。Runner 将已提交的 `ToolCall` 交给 ToolExecutor；工具执行并非 ProviderAdapter 的职责。
 
 ### 4.4 关键协作关系的边界契约
 
-以下关系必须能通过接口和测试明确表达，不能只依赖模块命名或约定俗成的调用方式。
-
-| 提供方 → 使用方 | 交换数据 | 允许的副作用 | 必须测试的失败情况 |
-|---|---|---|---|
-| `ContextBuilder → Runner` | `ContextSnapshot` / 来源引用 / 预算 | 构建快照和可追溯摘要 | 超 Token 预算、缺失附件、历史工具配对异常 |
-| `ModelGateway → Runner` | 完整 `ModelResponse` / `ModelEvent` | 网络模型调用，非工具执行 | 断流、半截 ToolCall、429/5xx、Provider 不支持工具 |
-| `ToolExecutor → Runner` | `ToolDispatchOutcome` / `ToolResult` / 暂停理由 | 经授权且记账的具体工具 | ASK/DENY、超时、UNKNOWN、幂等冲突 |
-| `Persistence UoW → Runner` | 已提交 RunState / Message / Event | SQLite 短事务 | CAS 冲突、COMMIT 失败、WAL/磁盘异常 |
-| `Recovery → Runner` | `ResumeDecision` / 经核对的状态 | 状态重建和受控修复 | Checkpoint 缺损、旧 Fence、未确认副作用 |
-| `Workspace → ToolExecutor` | 文件版本 / `ChangeSet` / Snapshot 引用 | 已授权的文件读写 | 写前哈希失配、符号链接逃逸、部分写入 |
-
-建议跨模块接口使用稳定的输入/输出数据类型，而不是将每个 SDK 返回的 `dict` 沿 Runtime 全链路透传。外部调用都必须约定超时、取消、错误枚举、是否可重试以及是否具有副作用。
-
----
+| 关系 | 输入 → 输出 | 不得发生 |
+|---|---|---|
+| `SessionStore → ContextBuilder` | 版本化已提交消息/事件 → ContextSnapshot | 删除旧事实、重复执行工具 |
+| `ContextSnapshot → ModelViewCompiler` | 已选历史和目标能力 → 规范化 `Message[]` | 隐藏必要 ToolCall/ToolResult 配对、把工具输出提升为系统指令 |
+| `ModelGateway → AdapterRegistry` | `ResolvedModel(adapter_id)` → 协议适配器 | 根据模型名字猜 API 格式 |
+| `ProviderAdapter ↔ Model API` | 标准请求 ↔ 原生请求、原生事件 ↔ ModelEvent | 静默丢失必需模态、推理续接签名或工具 ID |
+| `StreamAssembler → AgentRunner` | 完整终态 `ModelResponse` → 已确认模型意图 | 派发未结束的工具参数片段 |
+| `Runner → ToolExecutor` | 已提交 ToolCall + Trusted Context → 确认结果/暂停 | 跳过 Policy、Approval 或 Ledger |
+| `Persistence → Recovery` | 事实事件/Checkpoint/执行账本 → 可恢复状态 | 将纯事件重放解释为执行 Shell |
 
 ## 5. 统一数据模型和标识
 
@@ -328,21 +272,21 @@ trailcore/
 
 ### 5.2 必须贯穿系统的对象
 
-| 对象 | 核心字段/语义 | 用途 |
+| 对象 | 核心语义 | 归属 |
 |---|---|---|
-| `Message / PersistedMessage` | `message_id, role, parts`；持久化时追加 `session_id, run_id?, event_id` | 模型视图与已提交记录分离 |
-| `Run` | `run_id, session_id, status, phase, version` | 控制当前任务状态 |
-| `ModelRequest/Response` | `run_id, turn_id, messages, tool_calls, finish_reason, usage` | 模型协议统一表示 |
-| `ToolCall` | `run_id, call_id, name, arguments, provider_call_ref?` | 完整调用意图，不含授权 |
-| `ToolResult` | `run_id, call_id, execution_id?, outcome, exit_code?, artifact_refs` | 已确认结果；DENY 可无 execution_id |
-| `RunEvent` | `event_id, session_id, session_seq, run_id?, run_seq?, schema_version` | 已提交的事实与恢复依据 |
-| `RunConfigSnapshot` | `run_id, resolved_policy_ref, model_profile_ref, mode, tool_catalog_version, instruction_refs, skill_refs` | 固定本次 Run 的配置依据 |
-| `ContextSnapshot` | `turn_id, source_refs, token_budget, compaction_ref?` | 本轮模型可见上下文 |
-| `ExecutionRecord` | `execution_id, run_id, call_id, effect_class, status` | 逻辑操作及效果状态 |
-| `RunCheckpoint` | `run_id, source_run_seq, state_schema_version, state_refs` | 快照后事件重放的起点 |
-| `WorkspaceChangeSet` | `execution_id, before_ref, after_ref, expected_hash` | 文件变更与回退依据 |
+| `Message`、`ContentPart` | 一个逻辑消息及有序的文本/媒体/工具调用/工具结果等块 | `contracts/messages.py` |
+| `PersistedMessage` | 已提交的 Message + `session_id`、`event_id`，通过事件获取 `session_seq` | `contracts/messages.py` |
+| `ModelRequest` | `run_id/turn_id`、逻辑模型、规范化 `messages[]`、工具、能力及快照引用 | `contracts/models.py` |
+| `ModelResponse` | 本次调用的**有序 assistant 消息集合**、终止原因、用量和原生状态引用 | `contracts/models.py` |
+| `ModelEvent` | 可聚合的规范化流式事件，包含内容索引和关联键 | `contracts/models.py` |
+| `ProviderStateRef` | 不可移植原生续接内容的受控引用，绑定 Provider/协议/模型/版本 | `contracts/provider_state.py` |
+| `ToolCall` / `ToolResult` | `(run_id, call_id)` 相关联的工具意图与已确认结果 | `contracts/tools.py` |
+| `Run` / `Turn` / `RunEvent` | 任务状态、模型轮次和 SQLite 权威事实 | `contracts/runs.py`、`contracts/events.py` |
+| `ExecutionRecord` / `ExecutionAttempt` | 逻辑工具操作与各次实际派发记录 | `contracts/execution.py` |
+| `ContextSnapshot` / `CompactionRecord` | 选中事实和压缩边界，绝不覆盖历史 | `contracts/context.py` |
+| `RunCheckpoint` / `WorkspaceChangeSet` | Run 控制恢复与工作区回退的独立证据 | 对应 Contracts |
 
-**事件序号规则**：`session_seq` 在 Session 内严格递增，`run_seq` 在 Run 内严格递增，两者必须在 SQLite 写事务内分配，不使用时间戳代替。`messages.event_id` 指向事实事件，消息排序通过事件的 `session_seq` 完成。
+**唯一真值规则**：assistant 的 `ToolCallPart` 是模型调用意图的权威内容；Runtime 根据它派生 `ToolCall` 并提交账本。不得另外持久保存一份可独立改写的 `ModelResponse.tool_calls[]`。`ToolResultPart` 是 ToolResult 的消息投影，不是新的执行结果事实。
 
 ### 5.3 三套状态机不能混成一种
 
@@ -370,10 +314,7 @@ trailcore/
 
 用户输入：
 
-```bash
-trailcore run "修复当前项目失败的 pytest 测试"
-```
-
+用户通过 CLI 提出目标：修复当前项目中失败的测试。
 该任务可能包含多次模型推理、读取文件、运行 Bash、应用 Patch、再次验证，直至完成或者被安全暂停。
 
 ### 6.2 规范时序
@@ -382,20 +323,18 @@ trailcore run "修复当前项目失败的 pytest 测试"
 
 ### 6.3 按责任理解
 
-| 阶段 | 责任模块 | 必需条件和边界 |
+| 阶段 | 所有者 | 关键输出及约束 |
 |---|---|---|
-| A 用户入口 | CLI、CommandDispatcher、ApplicationService | 系统命令先确定性分流；创建/复用 Session 和新 Run |
-| B 配置与运行权 | Config/Mode、Runner、Recovery | 固定配置/Policy 引用；检查租约、恢复历史和 UNKNOWN 效果 |
-| C 构建上下文 | ContextBuilder | 会话事实、指令、可选 Memory/Skills/代码证据，检查 Token 预算 |
-| D 模型调用 | Gateway、Router、ProviderAdapter | 发送统一请求并完整聚合厂商响应 |
-| E 模型事实确认 | SQLite UoW | 完整 AssistantMessage 和 ToolCall 意图先提交 |
-| F 工具授权 | Registry、Schema、Policy、Approval、Hooks | `DENY/ASK/ALLOW`，严禁越权执行 |
-| G 外部执行 | ExecutionLedger、Handler、Sandbox/Workspace/MCP | 副作用先持久 PREPARED；外部动作在短 DB 事务之外 |
-| H 结果确认 | SQLite UoW、Checkpoint、Events | 工具结果与执行状态关联并持久提交 |
-| I 下一轮/终态 | Runner、Context、Verification | 仅消费已确认结果；有界终止，检查必要验证 |
-| J 事件投影 | EventBus、Outbox、JSONL | 已提交事实发布；JSONL 后续投影、可重建 |
-
-**不可跨越的边界**：模型流输出的半截 ToolCall 不可执行；模型下一轮不可依赖未提交的 ToolResult；无法确认副作用结果时不可直接重试。
+| 创建 | CLI/ApplicationService + UoW | Session、Run、UserMessage 已提交 |
+| 决定目标/编译输入 | ModelRouter → ConfigResolver → ContextBuilder + ModelViewCompiler | 冻结协议与能力后，从权威历史生成 `Message[]`，保留配对及可信等级 |
+| 模型路由 | ModelGateway + Profile/Router/AdapterRegistry | 验证能力和 `adapter_id`，生成不可变调用配置 |
+| 网络响应 | ProviderAdapter + StreamAssembler | 原生事件归一化、聚合、处理非完整输出/推理续接 |
+| 模型事实 | Runner + UoW | 提交完整 ModelResponse 对应的 Message 和 ToolCall 意图 |
+| 执行授权 | ToolRegistry + Policy/Approval/Hooks | DENY / ASK / ALLOW，有效参数完整且符合权限 |
+| 工具副作用 | ExecutionLedger + Handler/Sandbox/Workspace/MCP | PREPARED → preimage → Attempt → Handler |
+| 结果提交 | UoW / Checkpoint / Outbox | 结果、事件、账本关联提交；UNKNOWN 暂停对账 |
+| 继续或结束 | Runtime + Context | 仅基于已提交事实进入下一轮/终态 |
+| 推送与投影 | EventBus + JSONL Projector | SQLite COMMIT 后发布；流式 UI 增量不作恢复依据 |
 
 ### 6.4 一个可追踪的执行样例
 
@@ -541,36 +480,40 @@ SQLite 事务无法与 JSONL 文件追加组成跨介质的 ACID 提交。Trailc
 
 ![图 9：ContextBuilder 与 ModelGateway 的协作边界](assets/architecture/09-context-model.svg)
 
-### 9.1 Context 不是 Session 原始历史
+### 9.1 Context 不等于 Session 原始历史
 
-`SessionStore` 保存已提交的历史事实；`ContextBuilder` 每个 Model Call 基于当前 RunState 和 Token Budget 生成一次 `ContextSnapshot`。数据可能来自 Project Instructions、SessionHistory、Skill、Memory、代码证据、附件与已确认 ToolResult。ContextBuilder 保持来源/信任级别和 ToolCall—ToolResult 关联，不修改原始消息。
+会话保存**不可变、版本化事实**，模型只能接收一次请求编译出的派生视图。先按任务的基础要求由 Router 选择目标并冻结模型/协议能力，再据此选取和编译上下文。借鉴 Pi 中 `AgentMessage → convertToLlm → Message` 的边界，但 Trailcore 使用 SQLite 历史事实和 `ContextSnapshot`，不额外引入一套可写的 AgentMessage 历史。
 
 ```text
-RunState + RunConfig
-   ↓
-ContextBuilder
-   ├── SessionHistory（SQLite 已提交）
-   ├── Instructions（可信等级/版本）
-   ├── Skills / Memory（按需、带来源）
-   ├── CodeEvidence / Attachment（按需、权限和版本校验）
-   └── TokenBudget / Compactor
-   ↓
-ContextSnapshot → ModelRequest → ModelGateway → ProviderAdapter
+SessionStore: 已提交消息 / 执行事实 / 原生状态引用
+    + ModelRouter → ResolvedModel(adapter_id, capabilities)
+    ↓ ContextBuilder: 按目标能力选择、权限、来源、预算、压缩
+ContextSnapshot
+    ↓ ModelViewCompiler: 角色和内容合法性、工具配对、目标能力
+ModelRequest(messages[], provider_state_ref?)
+    ↓ ModelGateway / ProviderAdapter: 原生编码 / 事件归一化
+    ↓
+ModelEvent → StreamAssembler → 完整 ModelResponse
+    ↓
+Runtime 提交事实；工具意图经过 ToolExecutor
 ```
+
+同源 Provider 的私有推理/签名在明确可续接时才按原协议使用。跨 Provider 切换保留可移植文本、工具调用与工具结果，排除不可移植推理状态；如果关键能力无法表示，显式报错或经定义的降级，不能静默丢字段。
 
 ### 9.2 模型网关的内部责任分工
 
 | 组件 | 职责 |
 |---|---|
-| `ModelRegistry` | 逻辑模型名称、能力与模型元数据 |
-| `ProfileManager` | 账号、端点、凭据引用、配置版本 |
-| `ModelRouter` | 根据能力、任务和策略选择目标模型 |
-| `ConfigResolver` | 锁定本次模型调用的已解析配置 |
-| `ProviderAdapter` | OpenAI/Anthropic/兼容协议的消息与 ToolCall 转换 |
-| `StreamAssembler` | 将流式碎片聚合为完整 `ModelResponse` |
-| `UsageMeter/RetryPolicy` | 成本、Token、限速、错误分类和受控重试 |
+| `ModelRegistry` / `ModelCapabilities` | 逻辑模型、远端 ID、上下文/工具/多模态能力 |
+| `ProviderCatalog` / `ProfileManager` | 服务商认证配置、可用 API 协议、版本和多账户 |
+| `ModelRouter` / `ConfigResolver` | 解析逻辑模型并冻结 `ResolvedModel` |
+| `AdapterRegistry` | 根据显式 `adapter_id` 选择适配器，支持同服务商多协议 |
+| `ProviderAdapter` | 原生请求、HTTP/SSE、错误映射与原生状态读写 |
+| `StreamAssembler` | 多内容块索引聚合、结束原因、完整性校验 |
+| `ProviderStateStore` | 受控保存原生续接引用与必要 Blob |
+| `UsageMeter` / `RetryPolicy` | Token、费用、限流和重试判定 |
 
-**模型输出与工具执行之间永远隔着 Runtime、事实提交和工具门禁。** 模型原生响应 ID、推理状态或缓存标记不是通用 Message 正文，跨 Provider 必须显式能力检查与降级。
+**模型名称不能决定协议类型。** Provider Profile 与 ModelEntry 是不同维度；不同模型或服务商可能复用相同协议。先选目标模型与协议，再按其能力编译模型输入。
 
 ### 9.3 可选系统挂载点
 
@@ -611,7 +554,7 @@ interfaces/ → ApplicationService
 
 ### 10.2 明确禁止的直接依赖
 
-- `runtime/runner.py` → `models/providers/openai.py`：禁止，改用 ModelGatewayPort。
+- `runtime/runner.py` → `models/adapters/openai_responses.py`：禁止，改用 ModelGatewayPort。
 - `runtime/runner.py` → `persistence/sqlite/database.py`：禁止，改用 Store/UoW Ports。
 - `runtime/runner.py` → `subprocess.run(...)`：禁止，使用 ToolExecutor/SandboxPort。
 - `context/builder.py` → `tools/executor.py`：禁止 Context 隐式执行工具。
@@ -620,39 +563,19 @@ interfaces/ → ApplicationService
 
 ### 10.3 Bootstrap 装配示意
 
-```python
-# 规范伪代码：展示职责与依赖方向，不是可直接运行的实现
-
-def build_trailcore_app(settings):
-    stores = SqliteUnitOfWorkFactory(settings.database)
-    blob_store = LocalBlobStore(settings.blob_dir)
-    policy = TrustedPolicyEngine(settings.security)
-    sandbox = choose_sandbox_backend(settings.sandbox)
-    workspace = WorkspaceManager(blob_store, policy)
-    registry = ToolRegistry(load_builtins_and_authorized_extensions())
-    hooks = HookDispatcher(policy=policy)
-
-    executor = ToolExecutor(
-        registry=registry, policy=policy, hooks=hooks,
-        approval=ApprovalService(stores, policy),
-        execution_store=stores.execution_port,
-        sandbox=sandbox, workspace=workspace,
-    )
-    gateway = ModelGateway(build_router(settings), build_provider_adapters(settings))
-    context = ContextBuilder(stores.history_port, build_context_sources(settings))
-    recovery = RecoveryCoordinator(stores, sandbox, workspace, policy)
-
-    runner = AgentRunner(
-        model_gateway=gateway,
-        context_builder=context,
-        tool_executor=executor,
-        recovery=recovery,
-        unit_of_work=stores,
-    )
-    return ApplicationService(runner=runner, stores=stores)
+```text
+BUILD_TRAILCORE_APP(settings):
+  VALIDATE 身份、凭据引用、Policy/Mode 与 schema_version
+  ASSEMBLE SQLite UoW / SessionStore / EventStore / Outbox / Blob / ProviderStateStore
+  ASSEMBLE ProviderCatalog / ProfileManager / ModelRouter / AdapterRegistry
+  REGISTER protocol adapters; ASSEMBLE ModelGateway + StreamAssembler
+  ASSEMBLE ContextBuilder + ModelViewCompiler（目标能力先解析）
+  ASSEMBLE ToolRegistry / Policy / Approval / Hooks / ToolExecutor / Sandbox / Workspace
+  ASSEMBLE RecoveryCoordinator + AgentRunner(只消费 Ports)
+  RETURN ApplicationService + CLI/API
 ```
 
-运行时的短事务通过专门的 UoW 协调，不能简单串行调用五个相互独立提交的 `Store.save()`。对于带文件变更的操作，先完成受控 Blob/快照的持久准备，再在数据库中提交引用和工具尝试事实，然后执行外部操作。
+所有外部副作用在 UoW 短事务之外进行；Bootstrap 是唯一引用具体实现的组合根。
 
 ### 10.4 一次进程启动的装配顺序
 
@@ -665,16 +588,12 @@ def build_trailcore_app(settings):
 
 装配时使用具体实现；调用方只看 Port。这样 FakeProvider、FakeSandbox 和可控故障存储能够完整替换外部依赖，不需要在 Runner 中添加厂商或数据库 `if/else`。
 
-### 10.5 需要统一的命名约定
+### 10.5 统一路径与命名
 
-既有工程规范的第 0 章契约示例和第 20 章正文中，存在个别源路径或“过渡名称”的表述不完全一致。本次架构文档明确**以第 20 章的正式目标目录树和第 0 章的统一领域对象为落地基线**：
-
-- 源码包根为 `src/trailcore/`，CLI 命令为 `trailcore`。
-- `contracts/messages.py` 等用于放版本化领域对象；`interfaces/cli/` 是 CLI 适配器的正式入口目录。
-- `app/` 负责 ApplicationService，`bootstrap/` 负责装配，`runtime/` 只引用抽象 Port。
-- 后续修改工程实现规范时，应清理与该目录基线冲突的过渡命名描述，而不是在项目里同时创建两套目录。
-
----
+- 唯一公共类型位于 `contracts/`，唯一协议适配实现位于 `models/adapters/`；禁止 `models/contracts.py` 或 `models/providers/` 各自再定义同名 Message/ModelResponse。
+- 单仓库单包 `src/trailcore/`；CLI 入口位于 `interfaces/cli/`，装配位于 `bootstrap/`。
+- 模型视图编译位于 `context/model_view.py`，不负责 Provider 的 JSON/SDK 映射。
+- `ProviderKind`、`ProviderProfile`、`adapter_id`、`remote_model_id`、逻辑 `model_id`、`ProviderStateRef` 不得合并成单一字段。
 
 ## 11. 模块设计文档与交付契约
 
@@ -708,7 +627,7 @@ docs/modules/
 | 文档 | 源码 | 首批测试 |
 |---|---|---|
 | `docs/modules/runtime.md` | `src/trailcore/runtime/` | `tests/unit/runtime/`、`tests/integration/` |
-| `docs/modules/models.md` | `src/trailcore/models/` | `tests/contract/models/` |
+| `docs/modules/models.md` | `src/trailcore/models/`、`src/trailcore/context/model_view.py` | `tests/contract/models/`、`tests/contract/providers/` |
 | `docs/modules/tools.md` | `src/trailcore/tools/` | `tests/unit/tools/`、`tests/security/` |
 | `docs/modules/persistence.md` | `src/trailcore/persistence/` | `tests/integration/persistence/`、`tests/recovery/` |
 | `docs/modules/recovery.md` | `src/trailcore/recovery/` | `tests/recovery/` |
@@ -720,17 +639,13 @@ docs/modules/
 
 以 `tools.md` 为例，建议采用固定章节：模块目标/非目标 → 入口与对外 Port → 内部组件 → 数据对象 → 正常时序 → 取消/异常/重试 → 权限与持久化边界 → 伪代码 → Fake 实现 → 测试矩阵 → 源码映射 → 对权威规范的引用。
 
-设计示例（抽象签名，非完整 Python 实现）：
+行为接口伪代码：
 
-```python
-class ToolExecutorPort(Protocol):
-    async def handle_tool(
-        self,
-        run: RunContext,
-        call: ToolCall,
-    ) -> ToolDispatchOutcome: ...
+```text
+ToolExecutorPort.HANDLE_TOOL(run_context, tool_call) -> ToolDispatchOutcome
+ToolDispatchOutcome = 已确认 ToolResult | WAITING_APPROVAL | PAUSED_RECONCILIATION | DENIED
+规则：Port 只定义调用契约；真实执行、权限和账本由实现负责。
 ```
-
 `ToolDispatchOutcome` 应区分结果已提交、等待审批、等待对账、已拒绝等状态，不应该只返回一个布尔值 `success`。该 Port 的测试至少包括无效 Schema、DENY、ASK 后参数改变、UNKNOWN 不盲重试，以及“结果提交后 Runner 才进入下一轮”。
 
 若一个模块尚未完成**超时/取消语义、Fake 适配器、契约测试及适用的进程 kill 故障测试**，即使创建了目录与类，也只标记为“设计/部分实现”，不可标记生产可用。
@@ -742,7 +657,7 @@ class ToolExecutorPort(Protocol):
 按依赖关系逐模块完成正式实现，不通过简化版跳过公共契约。每个模块交付：明确职责、所有公开字段与 Port、完整实现、Fake/Adapter、单元与契约测试、错误/取消语义；涉及持久化或外部副作用的模块还需故障注入与恢复测试。
 
 - **Contracts / Ports**：运行时校验、序列化/反序列化、Schema 版本与接口契约一致。
-- **Registry / Model Adapter**：工具版本和 Provider 协议映射一致，半截 ToolCall 不执行。
+- **Model Adapter / Context**：以 `adapter_id` 分发，转换统一 Message；工具 ID、块顺序及原生续接能力通过契约测试，半截 ToolCall 不执行。
 - **Policy / Executor / Workspace**：硬拒绝先于 Hook，审批重新绑定参数；PREPARED → preimage → Attempt → Handler → outcome。
 - **Persistence / Recovery**：Run 状态、消息、事件、账本、Checkpoint 及 Outbox 一致提交，UNKNOWN 不盲重试。
 - **Runtime / Context / Extensions**：只消耗已提交事实，扩展不提升权限，所有循环有界可取消。
@@ -777,6 +692,7 @@ docs/
 - [ ] Workspace Rewind 不被混同于 Run Recovery。
 - [ ] Skills、Memory、Hooks、MCP 等扩展没有绕开权限或事实存储。
 - [ ] 各模块拥有 Fake、契约测试、故障测试和可追溯的文档映射。
+- [ ] 不同 Provider 的文本+工具混合响应、部分 SSE、工具配对、推理续接及跨模型切换有验证证据。
 - [ ] 开发状态区分“计划 / 设计 / 已实现 / 已测试 / 可交付”。
 
 ---
@@ -823,7 +739,7 @@ CLI 连接断开并不一定意味着 Run 被取消；独立的取消命令需�
 
 ```text
 tests/
-  contract/   model_gateway_contract / tool_executor_contract / store_port_contract
+  contract/   message_roundtrip / provider_mapping / cross_provider_handoff / model_gateway_contract / tool_executor_contract / store_port_contract
   integration/ run_create_and_message_commit / outbox_projection / patch_and_verify
   recovery/    kill_during_attempt / unknown_side_effect / checkpoint_replay
   security/    deny_before_hook / ask_revalidation / path_escape / read_only_mode

@@ -70,7 +70,8 @@
 |---|---|---|
 | `Message` / `PersistedMessage` / `ContentPart` | `contracts/messages.py` | 模型视图可未提交；已提交消息必须有 `session_id, message_id, event_id` |
 | `Run` / `RunState` | `contracts/runs.py` | `run_id, session_id, version, phase, status` |
-| `ModelRequest` / `ModelResponse` | `contracts/models.py` | `run_id, turn_id`；请求附 `profile_snapshot_ref` |
+| `ModelRequest` / `ModelResponse` / `ModelEvent` | `contracts/models.py` | `run_id, turn_id`；响应为有序 assistant 消息集合，工具意图不得重复存两份真值 |
+| `ProviderStateRef` | `contracts/provider_state.py` | `provider_kind, adapter_id, remote_model_id, profile_revision, payload_blob_ref/response_id` 严格作用域 |
 | `ToolDefinition` / `ToolCall` / `ToolExecutionContext` / `ToolResult` | `contracts/tools.py` | `ToolCall` 使用 `(run_id, call_id)`；仅已准备/执行的工具结果有 `execution_id` |
 | `RunEvent` | `contracts/events.py` | `event_id, session_id, session_seq, run_id?, run_seq?, schema_version` |
 | `RunCheckpoint` | `contracts/checkpoints.py` | `run_id, source_run_seq, state_schema_version` |
@@ -88,8 +89,9 @@
 ```text
 Input → Command/Identity/Workspace → durable Session/Run + UserMessage
      → freeze RunConfig + trusted Policy/Mode + Instruction/Skill references
-     → [Runtime lease + state] → ContextSnapshot → ModelGateway
-     → durable complete ModelResponse + ToolCall intentions
+     → [Runtime lease + state] → ModelRouter/ConfigResolver (freeze target capabilities)
+     → ContextSnapshot → ModelViewCompiler → ModelGateway/ProviderAdapter
+     → assemble complete normalized ModelResponse → durable assistant messages + ToolCall intentions
      → per ToolCall: schema + preliminary hard restrictions
      → optional authorized PreToolUse Hook (separate controlled action)
      → final Policy/Approval + revalidation
@@ -222,7 +224,7 @@ interfaces (CLI/API) → ApplicationService → Runtime interfaces
 ## 3. 统一领域模型与消息协议
 
 
-**协议约束：** 本章的消息代码是字段形态示意，真正的主实现位于 `contracts/messages.py`。持久化时 `PersistedMessage` 必须有稳定 `message_id/session_id/event_id`，`session_seq` 从对应事实事件获取；ToolCall/ToolResult 必须带 `(run_id, call_id)`，`reasoning_ref` 为受控可选厂商对象，不可强制跨 Provider 移植。SQLite 事件序列定义见第 0、10 章。
+**协议约束：** 本章的消息契约为字段和行为约束，真正的主实现位于 `contracts/messages.py`。持久化时 `PersistedMessage` 必须有稳定 `message_id/session_id/event_id`，`session_seq` 从对应事实事件获取；ToolCall/ToolResult 必须带 `(run_id, call_id)`，`reasoning_ref` 为受控可选厂商对象，不可强制跨 Provider 移植。SQLite 事件序列定义见第 0、10 章。
 
 
 ![Message / ContentPart 的内部协议图](assets/messages.svg)
@@ -237,211 +239,114 @@ interfaces (CLI/API) → ApplicationService → Runtime interfaces
 
 ### 3.1 Message 与 ContentPart
 
-推荐抽象：`Message = Role + ContentPart[] + Metadata`。角色说明消息来源；ContentPart 描述消息包含的结构。
+**统一消息形态：** `Message = message_id + role + ordered parts[] + provenance`。同一 assistant 消息允许多个 `text`、`tool_call`、`reasoning_ref` 块交错出现。多条 assistant 消息也可以属于同一次模型响应，必须保持消息和块顺序。
 
-| 角色 | 含义 | 典型内容 |
+| Role | 可见内容 | 边界 |
 |---|---|---|
-| `system` | 顶层运行指令 | 文本指令 |
-| `developer` | 应用级行为约束 | 文本指令 |
-| `user` | 用户输入 | 文本、图片、音频、文件引用 |
-| `assistant` | 模型消息 | 文本、工具调用、可公开的结构化输出 |
-| `tool` | 内部统一工具结果消息 | 输出文本、结构化数据、错误、产物 |
+| `system` / `developer` | 可信指令文本或受控引用 | 仅由可信配置/指令解析生成，不从网页或工具结果升级 |
+| `user` | 文本、图片、音视频/文件引用 | 校验可访问性、MIME 和目标模型能力 |
+| `assistant` | 文本、工具调用、拒绝信息、受控推理引用 | 工具调用尚未授权，完整聚合后才可下发 Runtime |
+| `tool` | 对应某个已确认工具结果的文本/结构化内容/媒体引用 | 原生工具内容是 `untrusted`，不得反向升级角色 |
 
-`tool` 是**内部统一角色**，不代表每个服务商的原生协议都有同名角色。例如 Anthropic 的 `tool_result` 需要映射为 `user` 消息中的内容块；OpenAI Responses 的工具结果是独立的 `function_call_output` 输入项。
-
-ContentPart 至少支持：
-
-- `text`：纯文本和引用标记。
-- `image`：图片 URL 或受控文件引用，附媒体类型、分辨率等元数据。
-- `audio` / `video`：多媒体输入或输出的引用，不直接嵌入巨大的二进制对象。
-- `file`：仓库外部文档或生成产物引用。
-- `tool_call`：名称、调用 ID、已解析参数、原始参数可选引用。
-- `tool_result`：调用 ID、状态、输出内容与错误细节。
-- `reasoning_ref`：提供商支持时的受控状态句柄；不把私有或不可移植推理内容当通用文本。
+`ContentPart` 至少包括 `text`、`image`、`audio`、`video`、`file`、`tool_call`、`tool_result`、`reasoning_ref`、`refusal`。大对象与受限制原生推理载荷只保存 Blob/ProviderState 引用。未知类型严格拒绝或在单独的版本化扩展类型中隔离，不得未经验证直接参与模型请求。
 
 ### 3.2 消息协议（`contracts/messages.py`）
 
-```python
-from datetime import datetime, timezone
-from enum import StrEnum
-from typing import Annotated, Any, Literal
-from uuid import uuid4
-from pydantic import BaseModel, ConfigDict, Field
-
-class Role(StrEnum):
-    SYSTEM = "system"
-    DEVELOPER = "developer"
-    USER = "user"
-    ASSISTANT = "assistant"
-    TOOL = "tool"  # 内部角色，由 ProviderAdapter 转换为原生格式
-
-class TextPart(BaseModel):
-    type: Literal["text"] = "text"
-    text: str
-
-class ImagePart(BaseModel):
-    type: Literal["image"] = "image"
-    uri: str
-    mime_type: str
-
-class ToolCallPart(BaseModel):
-    type: Literal["tool_call"] = "tool_call"
-    call_id: str
-    name: str
-    arguments: dict[str, Any]
-
-class ToolResultPart(BaseModel):
-    type: Literal["tool_result"] = "tool_result"
-    call_id: str
-    name: str
-    outcome: Literal["succeeded", "failed", "denied", "cancelled", "timed_out"]
-    output: str | None = None
-    output_ref: str | None = None
-
-ContentPart = Annotated[
-    TextPart | ImagePart | ToolCallPart | ToolResultPart,
-    Field(discriminator="type"),
-]
-
-class Message(BaseModel):
-    """规范化消息；允许作为尚未提交的模型上下文视图。"""
-    model_config = ConfigDict(extra="forbid")
-    message_id: str = Field(default_factory=lambda: str(uuid4()))
-    role: Role
-    parts: list[ContentPart]
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    source: str | None = None
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-class PersistedMessage(Message):
-    """SQLite UoW 赋予持久关联，且引用已提交的消息事实事件。"""
-    session_id: str
-    run_id: str | None = None
-    event_id: str
+```text
+Role = SYSTEM | DEVELOPER | USER | ASSISTANT | TOOL
+ContentPart = 判别联合、按原始出现顺序持有
+  TextPart: text, 可选 citation/annotation 引用
+  ImagePart / AudioPart / VideoPart / FilePart: 受控 blob_ref, mime_type, 元数据
+  ToolCallPart: call_id, name, input_kind, arguments/原生输入引用, provider_call_ref?
+  ToolResultPart: call_id, name, outcome, content_parts/内容引用, error_code?
+  ReasoningRefPart: provider_state_ref, 位置/作用域；不得当作可移植普通文本
+  RefusalPart: 拒绝语义与可显示文本引用
+Message: message_id, role, parts[], created_at, source?, trust_level, metadata
+PersistedMessage: Message + session_id + run_id? + event_id
 ```
 
-`ContentPart` 为可扩展判别联合；新增附件/音频/推理引用类型需要版本化迁移。`Message` 不等于 SQL 已提交记录，只有 `PersistedMessage` 才可进入 MessageStore。大输出与敏感内容只放受控 Blob 引用。工具消息的 `ToolResultPart.outcome` 映射自 `ToolResult.outcome`，不复制外部供应商原生对象。
+- `parts[]` 保序，至少保存 `source_item_index` / `source_block_index` 等必需顺序信息（若原协议提供）。如原生协议不包含块间顺序，则不得自行声称已恢复精确交错顺序。
+- 同一消息内可同时有文本和多个工具调用；`call_id` 必须在 `(run_id, call_id)` 范围唯一；同名工具多个调用仍按 ID 区分。
+- `ToolCallPart.input_kind` 区分严格结构化 JSON 参数与厂商自由文本工具输入；没有被 Trailcore 显式注册/授权的输入种类不能执行。
+- `tool` 消息只允许表示已确认 `ToolResult` 的投影；没有关联调用、重复关联、缺失结果应阻止编译下一轮请求或进入受控修复。
+- Schema/字段、时间/ID、数据引用、角色—Part 合法性必须严格校验。已提交关联只能由可信 UoW 建立。
 
 ### 3.3 工具公共契约（`contracts/tools.py`）
 
-```python
-from datetime import datetime
-from enum import StrEnum
-from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field
-
-class ToolEffect(StrEnum):
-    READ_ONLY = "read_only"
-    CONDITIONALLY_IDEMPOTENT = "conditionally_idempotent"
-    OPAQUE_SIDE_EFFECT = "opaque_side_effect"
-    EXTERNAL_IDEMPOTENT = "external_idempotent"
-
-class ToolOutcome(StrEnum):
-    SUCCEEDED = "succeeded"       # Handler 正常完成；Shell exit_code 可以非零
-    FAILED = "failed"             # 确认的 Handler/传输失败
-    DENIED = "denied"             # 未触发外部执行
-    CANCELLED = "cancelled"       # 已确认取消后果
-    TIMED_OUT = "timed_out"       # 仅在已排除未知副作用时使用
-
-class ToolDefinition(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    name: str
-    description: str
-    parameters_schema: dict[str, Any]  # 内部 JSON Schema；Adapter 映射为原生 parameters
-    effect_class: ToolEffect
-    handler_ref: str             # 经注册的 Handler 引用，不是用户输入路径
-    version: int = Field(ge=1)
-
-class ToolCall(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    run_id: str
-    call_id: str                  # 在同一 Run 内唯一
-    name: str
-    arguments: dict[str, Any]
-    provider_call_ref: str | None = None
-
-class ToolExecutionContext(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    actor_id: str
-    run_id: str
-    workspace_id: str
-    mode: str
-    policy_version: str
-    deadline: datetime
-    fencing_token: int
-
-class ToolResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    run_id: str
-    call_id: str
-    name: str
-    execution_id: str | None = None  # DENY 等未创建 ExecutionRecord 的路径为空
-    outcome: ToolOutcome
-    output: str | None = None
-    output_ref: str | None = None
-    error_code: str | None = None
-    exit_code: int | None = None
-    artifact_refs: list[str] = Field(default_factory=list)
-    metadata: dict[str, Any] = Field(default_factory=dict)
+```text
+ToolEffect = READ_ONLY | CONDITIONALLY_IDEMPOTENT | OPAQUE_SIDE_EFFECT | EXTERNAL_IDEMPOTENT
+ToolOutcome = SUCCEEDED | FAILED | DENIED | CANCELLED | TIMED_OUT
+ToolDefinition = name, description, input_schema/input_kind, effect_class, handler_ref, version
+ToolCall = run_id, call_id, name, input_kind, arguments, provider_call_ref?, source_message_id/source_part_index
+ToolExecutionContext = actor_id, run_id, workspace_id, mode, policy_version, deadline, fencing_token
+ToolResult = run_id, call_id, name, execution_id?, outcome, content_parts/refs,
+  error_code?, exit_code?, artifact_refs[], metadata
 ```
 
-**实现约束：** `ToolDefinition.parameters_schema` 描述参数；实际 Python Callable 保存在 Registry/Handler 适配器，不能从模型参数选择 Handler。`ToolCall` 是模型意图，须完整组装、严格校验、持久确认后才可以调度。`ToolExecutionContext` 由可信 Runtime 创建，不能从模型 JSON 反序列化。`ToolOutcome` 是已确认结果，外部效果仍不可判定时应保持 `ExecutionStatus.UNKNOWN` 并暂停，而不能构造虚假的成功、失败或超时 `ToolResult`。`ToolResultPart` 只负责消息投影，内部仍用 `(run_id, call_id)` 关联。
+assistant 的 `ToolCallPart` 是模型工具意图的唯一权威内容；Runtime 根据消息块派生 `ToolCall` 并通过同一事务提交，不另存一份可被独立修改的模型输出列表。`ToolResult` 是执行侧唯一权威结果，`ToolResultPart` 是其面向消息的投影。不得把“进程 exit_code 非零”直接映射为执行器错误；外部结果 `UNKNOWN` 属 Execution Ledger 状态，不能生成伪造的已确认 ToolResult。
 
-`ExecutionRecord` 与 `ExecutionAttempt` 属于 `contracts/execution.py`；授权决定属于 `contracts/security.py`。具体字段及状态参见 §6.1、§9.2、§10.8。
+`ToolDefinition` 描述能力，不赋予权限。模型不得指定 Handler、effect_class 或可信执行上下文；权限与副作用仍由第 6、11、19 章的 Policy + Ledger 控制。
 
-### 3.4 会话消息与模型上下文的差别
+### 3.4 Session 历史、模型可见视图与原生状态
 
 ```text
-Session History (immutable events / durable messages)
-    ├── 完整用户消息
-    ├── 完整模型工具意图
-    ├── 工具结果与摘要、Blob 引用
-    ├── 审批决定
-    └── 上下文压缩快照
-                    │
-                    ▼
-ContextBuilder + ModelCapabilities
-                    │
-                    ▼
-Provider-specific Model Input
+SQLite: PersistedMessage + RunEvent + ToolCall/ToolResult fact + ProviderStateRef
+    + ModelRouter/ConfigResolver → ResolvedModel(capabilities, adapter_id)
+    ↓ HistorySelector（按目标能力进行 ACL、来源、配对与预算校验）
+ContextSnapshot（仅描述该次选择的来源集合和压缩边界）
+    ↓ ModelViewCompiler（角色合法性、ModelCapabilities、loss policy）
+ModelRequest.messages[]（标准 Message、只包含目标模型可解释的内容）
+    ↓ ResolvedModel(adapter_id) + ProviderAdapter
+原生请求及同源必要 ProviderState
 ```
 
-完整历史不能因为上下文裁剪而删除；裁剪只改变某次模型请求看到的内容。原始工具输出应标记 `untrusted`，避免把搜索页面或 shell 输出提升为系统指令。
+借鉴 Pi 的 `AgentMessage → convertToLlm` 边界：**会话事实不等于模型输入**。Trailcore 不复制其可变 AgentMessage 列表，而以 SQLite 已提交事实为权威。`RunEvent`、审批、UI 日志、任务图等不是原生模型消息；需要时由可信上下文编译器总结或引用，不能按角色硬塞给 Provider。压缩只影响 ModelRequest，不删除原始事实。
 
-### 3.5 协议映射表
+### 3.5 协议映射与能力边界
 
-| 内部模型 | OpenAI Chat Completions | OpenAI Responses | Anthropic Messages | Gemini |
+| 统一语义 | OpenAI Responses | OpenAI Chat Completions | Anthropic Messages | Gemini generateContent |
 |---|---|---|---|---|
-| System/Developer | `messages` 指令角色 | `instructions` 或对应输入结构（依接口能力） | `system` 顶层字段；需决定 developer 降级策略 | system instruction 等字段 |
-| User text | user message | input message/item | user text block | user part |
-| Assistant text | assistant content | output message | assistant text block | model text part |
-| ToolCall | assistant `tool_calls` | `function_call` item | assistant `tool_use` block | model function call part |
-| ToolResult | `role=tool`、`tool_call_id` | `function_call_output`、`call_id` | user `tool_result` block、`tool_use_id` | function response part |
-| 流式工具参数 | tool call deltas | function arguments deltas | content block deltas | 服务商流式事件 |
+| 系统指令 | `instructions`/受支持输入 | system/developer | 顶层 `system` | `systemInstruction` |
+| 混合 assistant 输出 | `output[]` 的 message/function_call 等独立项 | assistant 的 `content` + `tool_calls[]` | assistant `content[]` 的 text/tool_use | candidate `content.parts[]` |
+| 工具调用标识 | `function_call.call_id` | `tool_calls[].id` | `tool_use.id` | functionCall 与回传上下文关联 |
+| 工具结果 | `function_call_output` | `role=tool` + `tool_call_id` | user `tool_result` + `tool_use_id` | `functionResponse` Part |
+| 增量聚合 | 输出项索引/ID + delta | choice/tool_call index + delta | block index + delta | candidate/part 信息 |
+| 推理/原生续接 | reasoning item / response ID 等 | 依目标端点能力 | thinking/signature | thought signature / 其他原生状态 |
 
-**不得假设所有 API 都支持完全无损转码。** 例如 Provider 原生推理状态、缓存控制、图像细节、特殊工具和结构化输出约束可存在差异。适配器应显式报错或记录降级，不能静默丢弃不可缺少的状态。
+映射必须基于真实 `adapter_id` 和已验证的 `ModelCapabilities`，不能依据模型名字猜协议。不同协议的工具回传角色并不相同。支持 SSE、WebSocket 或 SDK 是 Adapter 的传输细节，不能影响 Runtime 公共类型。
 
-### 3.6 消息生命周期与存储设计
+**可移植与不可移植分离：** 文本、工具意图、已确认工具结果可作为跨 Provider 的标准历史；原生推理块、签名、密文、缓存/续接 token 通常不可移植。任何丢失模态、工具关联、必须续接的私有状态的转换都要报错或进入显式批准的降级策略。
 
-- `MessageStore.append(session_id, message, expected_version)`：**必须在 Persistence UoW 内执行**，通过原子事实事件分配 `session_seq` 并追加消息，不能自行独立 COMMIT。
-- `MessageStore.list(session_id, cursor)`：按序读取，支持分页。
-- `MessageStore.branch(session_id, from_message_id)`：支持从历史某点分支。
-- `MessageStore.snapshot()`：序列化时写入 `schema_version`。
-- `BlobStore.put()` / `get()`：图片、日志、文件附件、补丁存储，配套哈希、权限和生命周期。
-- 消息内容区分 `trusted_instruction` 与 `untrusted_observation` 的来源元数据。
-- 所有工具调用必须同时存储原始 `call_id`、内部 `execution_id`、执行状态和结果。
+### 3.6 消息生命周期与存储
 
----
+- `Message` 表示逻辑消息；`PersistedMessage` 表示由 SQLite UoW 追加成功的消息，关联 `event_id`。消息排序以事件的 `session_seq` 为准。
+- 保存模型响应时，同一短事务内提交有序 assistant 消息、由内容派生的 ToolCall 意图及 RunEvent；之后才允许执行任何工具。
+- 工具完成后同一事务提交 Ledger、ToolResult、`tool` 消息和 Checkpoint；UNKNOWN 只保存账本不确定事实。
+- `MessageStore` 不负责去重任意模型原生事件；由 StreamAssembler 聚合后产生规范化完成事实，临时流不作为恢复依据。
+- 历史消息/媒体/结果来源与信任等级在裁剪、模型切换、压缩及导出后仍可追踪。
+
+### 3.7 ProviderState 与跨模型切换（`contracts/provider_state.py`）
+
+```text
+ProviderStateRef:
+  state_id, provider_kind, adapter_id, remote_model_id,
+  profile_id/profile_revision, schema_version, payload_blob_ref,
+  created_at, expiry?, origin_turn_id, security_scope
+```
+
+ProviderState 存放响应 ID、受保护的推理签名/加密状态、必要原生输入项等内容，归 `ProviderStateStorePort` 管理，按主体与会话限权。引用不是原生内容本体，日志、JSONL 和用户可读历史不泄漏受限载荷。只有经兼容性验证的**同 Provider + 同协议 + 同模型**请求才能重用受限状态；Profile 或凭据被吊销时必须重新鉴权。
+
+切换模型时从已提交的可移植消息重建新请求，并保留已完成的 ToolCall/ToolResult 关联。不能重新执行历史工具，不能把旧推理签名当文本传给新 Provider。模型切换可有明确声明的损失，如丢弃不可移植的 thinking 块；如遗失是继续本轮所必需的状态，则拒绝续接。官方/适配器的版本行为必须以契约测试验证。
 
 ## 4. 多模型系统：Provider、Adapter、Registry、Router
 
-**集成约定：** Provider Adapter 只负责网络协议、能力匹配、完整 ToolCall 归一化和错误分类；Runner 唯一通过 `ModelGatewayPort` 使用模型。Profile 选择应生成版本化调用快照，切换 Profile 不自动改变进行中的模型响应；只有持久提交完整 Assistant 响应后，才能派发工具。详见第 9、19 章。
+**集成约定：** Provider Adapter 只负责网络协议、能力匹配、完整 ToolCall 归一化和错误分类；Runner 唯一通过 `ModelGatewayPort` 使用模型；Gateway/Router 先解析目标模型及其能力，ContextBuilder 随后编译标准 Message，Adapter 由显式 `adapter_id` 选择。Profile 选择应生成版本化调用快照，切换 Profile 不自动改变进行中的模型响应；只有持久提交完整 Assistant 响应后，才能派发工具。详见第 9、19 章。
 
 
 ![多模型网关内部执行图](assets/model_gateway.svg)
 
 
-**网关主流程：** `ModelRequest` 只包含内部消息、工具定义、逻辑模型与所需能力。`ModelRouter` 从 `ModelRegistry` 中筛出符合上下文长度、工具调用、视觉和结构化输出约束的候选，随后 `ConfigResolver` 合并配置来源并锁定一次调用快照；`ProviderAdapter` 将抽象请求转换为目标 API 的认证、路径、消息和参数结构。流式响应经过 `StreamAssembler` 聚合为 `ModelEvent`，完成后产生标准 `ModelResponse`，其中保留 `finish_reason`、用量、工具请求及必要的原生续接引用。
+**网关主流程：** `ModelRouter` 先按任务基础需求从 `ModelRegistry` 筛选目标，`ConfigResolver` 冻结 Profile、`adapter_id` 与模型能力；`ContextBuilder` 和 `ModelViewCompiler` 再据此生成一次 `ModelRequest`（标准消息和工具定义）。`ProviderAdapter` 将抽象请求转换为目标 API 的认证、路径、消息和参数结构。流式响应经过 `Adapter` 归一化为 `ModelEvent`，由 `StreamAssembler` 聚合，完成后产生标准 `ModelResponse`，其中保留 `finish_reason`、用量、工具请求及必要的原生续接引用。
 
 **重试规则：** 网络连接未建立、明确限流等可重试场景由 Gateway 受控处理；已向用户输出文字、已确认工具请求或不能判断服务端是否接受请求时，不能无条件更换 Provider 后当作同一次调用。适配器可以共享 HTTP 客户端实现，但不能共享未经验证的参数语义。
 
@@ -450,124 +355,73 @@ Provider-specific Model Input
 
 ### 4.1 模型层组件
 
-| 组件 | 负责 | 示例 |
-|---|---|---|
-| `ModelRegistry` | 保存逻辑模型别名、实际 model ID、Profile 绑定、能力与成本元数据 | `primary_code` → `profile_openai/main-model` |
-| `ProviderCatalog` | 供应商种类、适配协议、字段 Schema、预设端点及认证方法 | OpenAI、Anthropic、DeepSeek、Bedrock |
-| `ProfileManager` | 创建、验证、更新、启用、切换配置，保留版本 | 个人账号、公司代理、备用服务 |
-| `CredentialManager` | 密钥、OAuth/云凭据引用、轮换、吊销与脱敏 | `credential_ref` |
-| `ConfigResolver` | 合并配置优先级，构建不可变调用快照 | `ResolvedModel` |
-| `ProviderFactory` | 依配置创建适配器与 HTTP 客户端 | OpenAI/Anthropic/Gemini |
-| `BaseProvider` | 统一生成与流式接口 | `complete`、`stream` |
-| `ProtocolTranslator` | Message ↔ Provider-native request/response | Responses/Chat/Messages |
-| `ModelCapabilities` | 描述能力，拒绝不支持的组合 | tools、images、context_size |
-| `ModelRouter` | 根据任务、成本、能力选择模型 | planning/coding/review |
-| `RateLimiter` | 限速、并发、排队 | provider/model 维度 |
-| `RetryPolicy` | 网络错误/限流/短暂服务端故障重试 | 指数退避+jitter |
-| `UsageMeter` | Token 用量、费用与预算 | 每 run/session/user |
-| `StreamAssembler` | 把服务商增量拼成模型响应 | 文本、工具参数、完成原因 |
-| `ProviderStateStore` | 记录可继续使用的原生响应 ID/游标 | 仅同一提供方的续接 |
+| 组件 | 责任与输出 |
+|---|---|
+| `ModelRegistry` / `ModelCapabilities` | 逻辑模型、远端 ID、上下文/工具/模态/推理能力 |
+| `ProviderCatalog` / `ProfileManager` | Provider 种类、支持的 API Protocol、配置 Schema、凭据引用和版本 |
+| `ModelRouter` / `ConfigResolver` | 选择候选模型，冻结 `ResolvedModel`（含 `adapter_id`） |
+| `AdapterRegistry` | 将 **显式** `adapter_id` 绑定实现；同一协议可服务多个 Provider |
+| `ProviderAdapter` | 原生请求编码、流式/非流式解码、HTTP/SDK、错误归一化、状态续接 |
+| `StreamAssembler` | 按消息/内容块 ID 与索引聚合 ModelEvent，产出完整 ModelResponse |
+| `ProviderStateStorePort` | 受控保存/读取不可移植续接状态 |
+| `UsageMeter` / `RateLimiter` / `RetryPolicy` | 限额、成本、请求级失败语义与可重试性 |
+
+借鉴 Goose 的 **Provider contract 与 providers 实现分离**，以及 Pi 的 **独立 API adapter + agent loop**。Trailcore 保持单 Python 包，用 Contracts/Ports 实现相同的依赖隔离；ProviderAdapter 不包含工具授权、SQLite UoW 或 Runner 状态迁移。
 
 ### 4.2 统一请求、响应和流式事件
 
-```python
-# src/trailcore/contracts/models.py
-from enum import StrEnum
-from typing import Any, AsyncIterator, Protocol
-from pydantic import BaseModel, Field
-from trailcore.contracts.messages import Message
-from trailcore.contracts.tools import ToolCall
-
-class FinishReason(StrEnum):
-    FINAL = "final"
-    TOOL_CALLS = "tool_calls"
-    LENGTH = "length"
-    FILTERED = "filtered"
-    INTERRUPTED = "interrupted"
-    UNKNOWN = "unknown"
-
-class ModelCapabilities(BaseModel):
-    tool_calling: bool = False
-    parallel_tool_calls: bool = False
-    vision: bool = False
-    audio_input: bool = False
-    structured_output: bool = False
-    reasoning_controls: bool = False
-    context_window: int | None = None
-    max_output_tokens: int | None = None
-
-class ModelRequest(BaseModel):
-    run_id: str
-    turn_id: str
-    profile_snapshot_ref: str
-    model_id: str
-    messages: list[Message]
-    tools: list[dict[str, Any]] = Field(default_factory=list)
-    temperature: float | None = None
-    max_output_tokens: int | None = None
-    native_options: dict[str, Any] = Field(default_factory=dict)
-    provider_state_ref: str | None = None
-
-class TokenUsage(BaseModel):
-    input_tokens: int = 0
-    output_tokens: int = 0
-    cached_input_tokens: int | None = None
-
-class ModelResponse(BaseModel):
-    run_id: str
-    turn_id: str
-    message: Message
-    tool_calls: list[ToolCall] = Field(default_factory=list)
-    finish_reason: FinishReason
-    usage: TokenUsage = Field(default_factory=TokenUsage)
-    provider_state_ref: str | None = None
-    raw_response_ref: str | None = None
-
-class ModelEvent(BaseModel):
-    type: str           # text_delta/tool_call_delta/tool_call_ready/usage/done/error
-    index: int = 0
-    data: dict[str, Any] = Field(default_factory=dict)
-
-class ModelProvider(Protocol):
-    async def complete(self, request: ModelRequest) -> ModelResponse: ...
-    def stream(self, request: ModelRequest) -> AsyncIterator[ModelEvent]: ...
-    async def close(self) -> None: ...
+```text
+ModelRequest:
+  run_id, turn_id, model_id, profile_snapshot_ref,
+  messages[] (标准 Message), tools[] (已授权可暴露的定义),
+  required_capabilities, token/output limits?, native_options?, provider_state_ref?
+ModelResponse:
+  run_id, turn_id, assistant_messages[] (一个或多个逻辑 assistant 消息，严格保序),
+  finish_reason, usage, provider_state_ref?, raw_response_ref?, response_status
+ModelEvent:
+  run_id, turn_id, event_seq, message_index?, part_index?, source_item_id?,
+  call_id?, kind, delta_or_ref?, terminal_flag?
+ModelCapabilities:
+  tool_calling, parallel_tool_calls, vision, audio_input, structured_output,
+  reasoning_controls, context_window?, max_output_tokens?, native_state_support
 ```
 
-`ModelRequest.native_options` 是隔离厂商特性的**受控出口**。由对应 Provider 校验键名与值，不能让任意上游对象将未知参数直接透传给远端 API。对于推理预算、缓存标记等重要能力，应逐步升级为有类型的通用字段或具名扩展。
+- `assistant_messages[]` 是**唯一权威模型输出**；每条 Message 的 `parts[]` 保留块顺序。一次 API 结果有多个原生 `message`/`function_call` item 时，Adapter 可以映射成一个或多个逻辑 assistant 消息，但必须保留可验证的先后关系；不需要为所有 Provider 强制套 OpenAI 的 Item 结构。
+- 只有 assistant 内容中的完整 `ToolCallPart` 派生工具意图；**不存在可独立写入的 `ModelResponse.tool_calls[]`**。可提供只读派生属性供 Runtime 遍历。
+- 响应完成是协议级终态（正常结束/工具调用完成/长度终止/过滤/断流/取消）。非完整 ToolCall 不得派发；完整响应尚未持久化时不得派发。
+- 厂商原生 `response_id`、推理/签名等进入 ProviderStateRef，不能放入任意 `native_options` 或日志明文；支持的 `native_options` 必须由 Adapter 逐字段验证。
+- 实时 UI Delta 可以先发布，完整事实由 StreamAssembler 验证后经 SQLite COMMIT；UI 输出与持久模型消息是不同通道。
 
-### 4.3 适配器分层
+### 4.3 模型子系统目录与职责
 
 ```text
 models/
-├── registry.py               # 逻辑模型别名、绑定、能力目录
-├── provider_catalog.py       # 厂商类型与其支持协议
-├── profile_manager.py        # 多账号配置 CRUD / 版本 / 选中配置
-├── profile_schema.py         # 公共 Profile 结构与专属配置校验
-├── config_resolver.py        # 配置优先级 / 冻结调用快照
-├── factory.py                # 根据 Profile + Adapter 构建客户端
-├── gateway.py                # Runtime 的统一模型调用入口
-├── router.py                 # 静态、任务路由、失败切换
-├── contracts.py              # 统一请求响应与流式事件
-├── capabilities.py           # 能力声明与能力检查
-├── usage.py                  # Token / cost / budget
-├── stream_assembler.py       # 增量合并和最终响应
-├── retry.py                  # 超时、限流、失败分类
-├── providers/
-│   ├── base.py
-│   ├── openai_responses.py   # 原生 Responses 协议
-│   ├── openai_chat.py        # Chat Completions 协议
-│   ├── anthropic_messages.py # 原生 Anthropic 协议
-│   ├── gemini.py             # Gemini 原生协议
-│   ├── openai_compatible.py  # DeepSeek、兼容网关等，经能力验证
-│   └── ollama.py             # 可选本地模型后端
-└── translators/
-    ├── messages.py
-    ├── tools.py
-    └── streaming.py
+  gateway.py            # ModelGatewayPort 的默认实现
+  registry.py           # 逻辑模型目录
+  provider_catalog.py   # 供应商可用 API 协议/认证/配置 Schema
+  profiles.py           # 版本化 Profile
+  config_resolver.py    # 一次调用的冻结配置
+  router.py             # 能力、策略、预算路由
+  adapter_registry.py   # adapter_id → ProviderAdapter 实现
+  stream_assembler.py   # 标准 ModelEvent 聚合
+  usage.py / retry.py
+  adapters/
+    openai_responses.py
+    openai_chat.py
+    anthropic_messages.py
+    gemini_generate.py
+    bedrock_converse.py  # 适用时
+context/
+  builder.py            # 已提交事实与上下文来源
+  selector.py           # 裁剪/排序、工具配对
+  model_view.py         # 事实 → LLM 可见标准消息
+contracts/
+  messages.py / models.py / provider_state.py / tools.py
+ports/
+  model.py / storage.py
 ```
 
-**为什么 OpenAI 兼容协议不是万能适配器？** 兼容网关可能仅实现 Chat Completions 的一部分，并可能在工具调用、严格 JSON Schema、推理、计费字段、流式事件上存在区别。原生协议优先作为明确的后端类型，兼容后端必须经过行为测试后声明能力。
+`models/adapters/` 实现**API 协议**；服务商连接参数由 `ProviderProfile` 提供。不要额外创建 `models/contracts.py`、`models/types.py` 或一套与 `contracts/models.py` 并行的核心类型。`openai_compatible` 不是无条件通用协议；兼容网关按实际支持的 API 协议选择相应 Adapter，并记录能力差异。
 
 ### 4.4 逻辑模型、Provider Profile 与路由配置
 
@@ -582,69 +436,33 @@ models/
 
 同一个 Provider Kind 可以有多个 Profile，同一个 Adapter 可以被多个 Provider Kind 复用，同一个 Profile 也可以绑定多个 Model Entry。Provider Kind 与 Adapter **不是一一对应**，更不能将 `model_id`、`provider_id`、`profile_id` 混成一个字段。
 
-以下为规范化配置样例，具体数据结构见 4.8–4.15 节：
+配置关系仅表达逻辑映射，正式配置格式在模型配置模块设计时确定：
 
-```yaml
-# config/providers.yaml：不存放明文密钥
-profiles:
-  personal-openai:
-    provider_kind: openai
-    adapter_id: openai_responses
-    credential_ref: secret://model/openai-personal
-    provider_config:
-      base_url: https://api.openai.com/v1
-      timeout_seconds: 90
-  personal-deepseek:
-    provider_kind: deepseek
-    adapter_id: openai_chat
-    credential_ref: secret://model/deepseek-personal
-    provider_config:
-      base_url: https://api.deepseek.com
-      timeout_seconds: 90
-  team-anthropic:
-    provider_kind: anthropic
-    adapter_id: anthropic_messages
-    credential_ref: secret://model/anthropic-team
-    provider_config:
-      timeout_seconds: 90
+```text
+配置域 ProviderProfile:
+  profile_id → provider_kind + adapter_id + credential_ref + provider_config + revision
+配置域 ModelEntry:
+  逻辑 alias → profile_id + remote_model_id
+配置域 RoutingPolicy:
+  默认模型、任务路由规则、显式选择优先级
 
-# config/models.yaml：逻辑模型别名与路由策略
-models:
-  primary_code:
-    profile_id: personal-openai
-    remote_model_id: ${PRIMARY_MODEL_ID}
-  economical:
-    profile_id: personal-deepseek
-    remote_model_id: ${ECONOMICAL_MODEL_ID}
-  review:
-    profile_id: team-anthropic
-    remote_model_id: ${REVIEW_MODEL_ID}
-routing:
-  default_model: primary_code
-  tasks:
-    summarize: economical
-    coding: primary_code
-    code_review: review
+示例关系（非配置文件）：
+  primary_code → 已授权 OpenAI Responses Profile
+  economical   → 已授权兼容协议 Profile
+  review       → 已授权 Anthropic Messages Profile
+规则：凭据仅保存引用；运行前验证字段、来源、权限与模型能力。
 ```
-
-占位符必须在加载阶段解析并验证，`remote_model_id` 是目标服务实际接收的名称，`primary_code` 是系统内部的稳定逻辑名。供应商认证和专属字段由 `ProviderCatalog` 中对应的 Schema 解释，不能把上述 YAML 直接传给 SDK。
+`remote_model_id` 是目标服务接收的名称，`primary_code` 是系统内部的稳定逻辑名。供应商认证和专属字段由 `ProviderCatalog` 的 Schema 验证，不能直接透传配置。
 
 ### 4.5 能力匹配算法
 
-```python
-def choose_model(candidates, request_features, available_budget):
-    eligible = [
-        item for item in candidates
-        if item.capabilities.supports(request_features)
-        and item.estimated_cost <= available_budget
-        and item.is_healthy
-    ]
-    if not eligible:
-        raise NoCompatibleModelError(request_features)
-    return min(eligible, key=lambda item: item.route_score)
+```text
+FUNCTION SELECT_MODEL(candidates, required_capabilities, budget, health, routing_policy):
+  eligible ← 通过能力、预算、认证、健康状态与策略检查的候选集合
+  IF eligible 为空: RETURN 明确的不可用原因
+  RETURN 按已定义的任务评分、延迟和偏好规则选择的候选及路由证据
 ```
-
-上述为**算法伪代码**，`supports`、`estimated_cost`、`route_score` 属于后续实现的服务方法。路由至少区分：模型能力、任务类型、上下文规模、延迟、限流、预算、故障状态、手动固定选择。
+上述为**行为伪代码**，能力检测、成本估算和评分由对应服务实现。路由至少区分：模型能力、任务类型、上下文规模、延迟、限流、预算、故障状态、手动固定选择。
 
 ### 4.6 失败切换与协议状态
 
@@ -658,18 +476,21 @@ def choose_model(candidates, request_features, available_budget):
 ### 4.7 Streaming 状态机
 
 ```text
-REQUEST_SENT
-    ↓
-STREAMING_TEXT / STREAMING_TOOL_ARGS
-    ↓
-ASSEMBLING_TOOL_CALLS
-    ↓
-COMPLETE (finish_reason=tool_calls/final/length/...)
-    ├── tool_calls → 返回 Runtime 工具执行
-    └── final → 返回最终消息
+STARTED
+  → MESSAGE/CONTENT BLOCK START [message_index, part_index, native_item_id]
+  → TEXT/THINKING/TOOL_ARGS DELTA [原生索引映射为规范化关联键]
+  → CONTENT BLOCK END [完成校验]
+  → MESSAGE END [可有多个]
+  → RESPONSE TERMINAL [finish_reason + usage + provider_state_ref]
+    ├── COMPLETE → ModelResponse → UoW.commit → Runtime 可派发 ToolCall
+    ├── INCOMPLETE/ERROR/ABORTED → 保存中断事实；不可执行未完成工具
+    └── UNKNOWN TRANSPORT → 按请求级失败策略判定重试；不得伪装成功
 ```
 
-工具参数分片需要按照 `output_index/item_id/call_id` 等厂商字段聚合；不能把不同并行调用的参数字符串拼在一起。参数仅在调用完成后解析 JSON、校验 Schema、请求执行。
+- 增量必须按 `message_index + part_index + native_item_id/call_id` 关联；并行工具调用不得拼接在同一参数缓冲区。
+- `ToolCallPart` 只在原生 item/内容块完整且参数满足约束后产生；工具 ID、input_kind 与原生关联必须一致。
+- 终止原因与 HTTP/SSE 传输状态分开；错误、取消、过滤及输出截断均有明确终态；禁止把中途 UI 流当作持久完成消息。
+- `StreamAssembler` 是唯一允许从 ModelEvent 形成权威 ModelResponse 的组件；ProviderAdapter 可以用 SDK 或 HTTP，但交付的是同一事件契约。
 
 ### 4.8 模型配置系统的职责与边界
 
@@ -678,95 +499,44 @@ COMPLETE (finish_reason=tool_calls/final/length/...)
 ![provider_config 结构图](assets/provider_config.svg)
 
 
-**配置管理流程细解：** 用户在 CLI/API 中选择供应商类型，ProviderCatalog 提供该类型的配置 Schema 和认证方式，ProfileManager 验证字段并将非敏感 Profile 及版本写入 ProfileStore，密钥单独进入 CredentialStore。实际调用时 ModelRouter 综合请求级、会话级、项目级和全局默认选择逻辑模型，ConfigResolver 读取 Profile 与 Credential 引用并输出不可变 `ResolvedModel`，ProviderFactory 再选择合适 Adapter。
+**配置管理流程细解：** 用户在 CLI/API 中选择供应商类型，ProviderCatalog 提供该类型的配置 Schema 和认证方式，ProfileManager 验证字段并将非敏感 Profile 及版本写入 ProfileStore，密钥单独进入 CredentialStore。实际调用时 ModelRouter 综合请求级、会话级、项目级和全局默认选择逻辑模型，ConfigResolver 读取 Profile 与 Credential 引用并输出不可变 `ResolvedModel`，AdapterRegistry/ProviderFactory 再选择合适 Adapter。
 
 **切换语义：** `profile use` 修改的是后续请求默认引用，不是立即替换运行中的连接。已有 Run 使用的 Profile 版本必须可追踪；若凭据被撤销或权限失效，新的请求应拒绝执行或重认证。配置测试只检测连通性与能力支持，不把远端偶发故障直接认定为配置字段无效。
 
 
-**所有权划分：** `ProviderCatalog` 管供应商及字段定义，`ProfileManager` 管已保存配置，`CredentialManager` 管凭据，`ModelRegistry` 管逻辑模型与远端模型映射，`ModelRouter` 管选择策略，`ConfigResolver` 管执行前的配置合并与验证，`ProviderFactory` 管实例化。HTTP 代理服务是可选入口，不替代这些内部组件。
+**所有权划分：** `ProviderCatalog` 管供应商及字段定义，`ProfileManager` 管已保存配置，`CredentialManager` 管凭据，`ModelRegistry` 管逻辑模型与远端模型映射，`ModelRouter` 管选择策略，`ConfigResolver` 管执行前的配置合并与验证，`AdapterRegistry/ProviderFactory` 管实例化。HTTP 代理服务是可选入口，不替代这些内部组件。
 
 ### 4.9 配置契约：Profile、ProviderSpec、ModelEntry、ResolvedModel
 
 公共字段需要严格、可序列化、可版本化，但**厂商差异不应退化成一个全是 Optional 的巨型类**。
 
-```python
-# src/trailcore/models/profile_schema.py
-from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
-
-class ProviderProfile(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    profile_id: str
-    provider_kind: str                 # 供应商类型
-    adapter_id: str                    # 具体 API 协议
-    credential_ref: str                # 仅凭据引用，非明文 Key
-    provider_config: dict[str, Any]    # 由 ProviderCatalog 进一步严格验证
-    enabled: bool = True
-    revision: int = Field(default=1, ge=1)
-
-class ModelEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    alias: str                         # Agent 内部逻辑模型 ID
-    profile_id: str
-    remote_model_id: str               # 发给外部 API 的模型 ID
-
-class ResolvedModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    alias: str
-    profile_id: str
-    profile_revision: int
-    provider_kind: str
-    adapter_id: str
-    remote_model_id: str
-    provider_config: dict[str, Any]
-    credential_ref: str
-    # 实际执行期间从 SecretStore 解析凭据；此对象不包含明文密钥
+```text
+ProviderProfile: profile_id, provider_kind, adapter_id, credential_ref,
+  provider_config, enabled, revision
+ModelEntry: alias, profile_id, remote_model_id
+ResolvedModel: alias, profile_id, profile_revision, provider_kind, adapter_id,
+  remote_model_id, validated_provider_config, credential_ref
+规则：ResolvedModel 为一次调用的不可变配置快照（包含嵌套数据），
+  不保存明文凭据；已吊销凭据/已禁用 Profile 必须拒绝后续调用。
 ```
-
-`ResolvedModel` 的 `frozen=True` 限制对象字段重新赋值，但不能使嵌套字典真正不可变。正式实现应使用递归不可变映射或严格只读的配置对象，构造时深拷贝，存储时保存校验后的不可变值。由于历史 Profile 可能被删除或禁用，恢复还要重新检查凭据与策略是否仍有效。
+`ResolvedModel` 必须满足深层不可变语义，防止嵌套配置在并发调用中被修改。由于历史 Profile 可能被删除或禁用，恢复还要重新检查凭据与策略是否仍有效。
 
 ### 4.10 配置 Schema 注册与不同厂商的字段
 
 每个 Provider 类型注册一份独立 Schema，`ProfileManager` 根据 `provider_kind` 和 `adapter_id` 找到验证器；**不要让未知字段因为兼容性考虑而悄悄进入请求**。
 
-```python
-# src/trailcore/models/profile_schema.py
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field
+```text
+FUNCTION VALIDATE_PROVIDER_CONFIG(profile):
+  provider_spec ← ProviderCatalog.resolve(profile.provider_kind, profile.adapter_id)
+  IF provider_spec 不存在: REJECT unsupported_provider
+  CHECK 字段白名单、必要字段、类型、组合约束、认证方案
+  CHECK endpoint 协议、网络出口、DNS/地址与 SSRF 策略
+  RETURN 已验证的只读 ProviderOptions
 
-class EndpointConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    base_url: AnyHttpUrl | None = None
-    timeout_seconds: int = Field(default=60, ge=1, le=300)
-
-class AnthropicOptions(EndpointConfig):
-    api_version: str | None = None    # 特定版本头/选项由适配器负责
-
-class CompatibleOptions(EndpointConfig):
-    # 实际能力由该端点与模型的兼容性测试确认
-    compatibility_mode: str = "chat_completions"
-
-class BedrockOptions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    region: str
-    auth_mode: str = "iam"             # 需要配套的专属认证校验
-    endpoint_url: AnyHttpUrl | None = None
-
-PROVIDER_CONFIG_SCHEMAS = {
-    ("openai", "openai_responses"): EndpointConfig,
-    ("deepseek", "openai_chat"): CompatibleOptions,
-    ("anthropic", "anthropic_messages"): AnthropicOptions,
-    ("bedrock", "aws_bedrock"): BedrockOptions,
-}
-
-def validate_provider_config(profile: ProviderProfile) -> BaseModel:
-    key = (profile.provider_kind, profile.adapter_id)
-    schema = PROVIDER_CONFIG_SCHEMAS.get(key)
-    if schema is None:
-        raise ValueError(f"unsupported provider/adapter: {key}")
-    return schema.model_validate(profile.provider_config)
+规则：OpenAI Responses、Anthropic Messages、兼容协议、Bedrock 等
+  由对应的可注册 Schema 验证；不得靠硬编码字典推断模型能力。
 ```
-
-上面是核心校验机制，不是完整供应商参数集合。正式系统使用可扩展 `ProviderCatalog` 注册 ProviderSpec，而不是永远将厂商写死在映射常量中。`base_url` 格式检查**不等于**允许对任意地址发请求：可配置 Endpoint 应受信任级别、协议限制、DNS/地址解析、防 SSRF 和网络出口策略约束。ProviderSpec 还需定义：
+ProviderSpec 使用可扩展的 `ProviderCatalog` 注册，配置字段由具名 Schema 严格验证。`base_url` 格式检查**不等于**允许对任意地址发请求：可配置 Endpoint 应受信任级别、协议限制、DNS/地址解析、防 SSRF 和网络出口策略约束。ProviderSpec 还需定义：
 
 | 字段 | 含义 |
 |---|---|
@@ -797,24 +567,17 @@ def validate_provider_config(profile: ProviderProfile) -> BaseModel:
 
 建议使用 `ProfileStore` 存储不含密钥的配置及 revision；`CredentialStore` 维护密钥或外部认证句柄。配置至少包括创建人/作用域、更新时间、启停状态、版本和操作审计，不必在用户可读的 YAML 中保存每个热切换动作。
 
-```python
-from typing import Protocol
-
-class ProfileStore(Protocol):
-    async def get(self, profile_id: str) -> ProviderProfile: ...
-    async def list(self, scope: str) -> list[ProviderProfile]: ...
-    async def put(
-        self, profile: ProviderProfile, expected_revision: int | None
-    ) -> ProviderProfile: ...
-    async def set_enabled(
-        self, profile_id: str, enabled: bool, expected_revision: int
-    ) -> ProviderProfile: ...
-
-class CredentialStore(Protocol):
-    async def resolve(self, credential_ref: str) -> object: ...
-    async def revoke(self, credential_ref: str) -> None: ...
+```text
+ProfileStore:
+  GET(profile_id) -> ProviderProfile
+  LIST(scope) -> ProviderProfile[]
+  PUT(profile, expected_revision?) -> 新 revision（原子比较更新）
+  SET_ENABLED(profile_id, enabled, expected_revision) -> 新 revision
+CredentialStore:
+  RESOLVE(credential_ref) -> 受保护凭据对象
+  REVOKE(credential_ref) -> 吊销并使缓存失效
+规则：两者分离；凭据不进入日志、事件、消息或 Checkpoint。
 ```
-
 `CredentialStore.resolve()` 的返回值应是受保护的专用 Credential 对象，不应进入日志、事件、会话消息或 Checkpoint。`put` 采用乐观锁更新，校验失败时原配置不得部分写入；凭据替换与 Profile 关联更新需要定义事务边界及失败补偿。凭据轮换必须使使用旧凭据的客户端缓存失效；吊销应立即阻止未来请求，不能因为历史 Run 固定了 revision 就继续绕过安全禁用。
 
 ### 4.13 配置优先级与调用快照
@@ -842,7 +605,7 @@ CapabilityManager → 检查功能与 token 限额
     ↓ 选择路由并冻结配置
 ResolvedModel(alias, profile_id, revision, adapter, remote_model, ...)
     ↓ 创建或取得对应适配客户端；调用时解析 Secret
-ProviderFactory → ModelProvider.complete/stream
+AdapterRegistry/ProviderFactory → ProviderAdapter.complete/stream
     ↓
 ModelResponse / ModelEvent → Runtime
 ```
@@ -853,18 +616,14 @@ ModelResponse / ModelEvent → Runtime
 
 支持四个层级：**全局默认、项目默认、会话固定、单次请求选择**。另提供按任务类型的策略路由。用户更换默认模型时，仅影响尚未固定路由的后续调用；已经发出的请求应继续使用原始快照，不能在半个 SSE 流中替换供应商。
 
-```python
-# 使用统一入口，model_id 为内部逻辑名称，不是厂商原始 ID
-response = await model_gateway.complete(
-    ModelRequest(run_id=run_id, turn_id=turn_id, profile_snapshot_ref=profile_ref, model_id="primary_code", messages=messages)
-)
-
-# 新请求选择其他已授权逻辑模型，不改变其他会话
-response = await model_gateway.complete(
-    ModelRequest(run_id=run_id, turn_id=next_turn_id, profile_snapshot_ref=next_profile_ref, model_id="economical", messages=messages)
-)
+```text
+用户选择已授权逻辑模型别名
+  → 按配置优先级解析当次 Profile 快照
+  → ModelGateway 使用该快照发起完整请求
+  → 返回 ModelResponse
+下一次模型调用可以选择不同的逻辑别名；
+已开始的流式请求使用原快照直到结束，不在流中替换 Provider。
 ```
-
 生产系统还应支持显式 `session.set_model(alias)`、`profile.activate(profile_id, scope)` 等应用服务操作。**切换默认 Profile 与修改某个模型的路由映射是不同事务**。多终端竞争更新使用 revision / compare-and-swap；如果切换后的模型不满足当前任务所需能力，拒绝切换或显式重新选择，不允许静默丢失工具或图片内容。
 
 已完成的 ToolResult 记录在统一消息历史中，切换供应商后重新编译可移植的历史消息；Provider 原生响应 ID、私有推理/缓存状态不跨厂商搬运。切换不会自动回滚已经产生的工具副作用，也不意味着重新执行历史 ToolCall。
@@ -880,18 +639,14 @@ response = await model_gateway.complete(
 
 ### 4.16 CLI、API 与动态配置管理
 
-CLI 初期可实现以下命令；这些是**拟设计的 Agent 自有命令**，而非某个已有工具的命令：
+CLI 应提供以下配置行为；具体命令格式由 CLI 模块定义：
 
 ```text
-agent provider catalog              # 查看支持的厂商、协议、认证方式
-agent profile list                 # 列出保存的配置（不显示凭据）
-agent profile add                  # 选择供应商后按 Schema 填写配置
-agent profile edit PROFILE_ID      # 版本化修改配置
-agent profile test PROFILE_ID      # 测试认证、连通性及可选能力
-agent profile enable PROFILE_ID    # 启用配置
-agent model list                   # 可用逻辑模型与能力
-agent model use MODEL_ALIAS        # 设置本地/当前会话默认模型
-agent model route                  # 查看任务路由与回退策略
+PROVIDER_CATALOG: 查看供应商、协议和认证方式
+PROFILE_LIST/ADD/EDIT: 列出、创建、按 revision 修改 Profile
+PROFILE_TEST/ENABLE: 检测连通性/能力及启用状态
+MODEL_LIST/USE/ROUTE: 列出逻辑模型、选择默认项、查看路由策略
+规则：上述是 CLI 行为，不预设具体命令文本；CLI 命令根名称统一为 trailcore。
 ```
 
 API 可以暴露 `GET /providers/catalog`、`GET/POST /profiles`、`PATCH /profiles/{id}`、`POST /profiles/{id}/test`、`GET /models`、`POST /sessions/{id}/model`。Profile 是带用户/工作区作用域的资源：管理接口应做身份鉴权、字段过滤、审计和速率限制，`GET` 接口永远不返回原始 Secret。对外暴露的模型 ID 与内部 alias 映射不能让未授权用户指定任意服务地址或凭据引用。
@@ -935,15 +690,37 @@ ProxyGateway（外部协议输出编码 / SSE）
 
 ---
 
+### 4.19 ProviderAdapterPort 的正式责任
+
+```text
+ModelGateway.RESOLVE_TARGET(run_config, required_capabilities) -> ResolvedModel
+AdapterRegistry.RESOLVE(adapter_id, protocol_version) -> ProviderAdapterPort
+ProviderAdapter.ENCODE(request, resolved_model, optional_state) -> NativeRequest
+ProviderAdapter.STREAM(native_request, cancel_token) -> ordered ModelEvent stream
+ProviderAdapter.DECODE_COMPLETE(native_response) -> ModelResponse
+ProviderAdapter.VALIDATE_CAPABILITIES(request, resolved_model) -> capability_decision
+```
+
+这些是**抽象语义**，不是规定 Python 方法签名。Adapter 同时负责认证字段/HTTP 路径/SSE 与厂商错误映射；实际密钥由可信 CredentialStore 在发起请求时解析。`ModelGateway` 可在请求构建前提供目标解析入口，不复制 Adapter 的 JSON 转换，不让 Runtime 或 ContextBuilder 为某家厂商拼请求。`adapter_id` 未知或模型能力缺失时返回结构化错误。
+
+### 4.20 参考 Pi 与 Goose 的取舍
+
+| 参考项目 | 可验证结构 | Trailcore 对应实现 | 不照搬的部分 |
+|---|---|---|---|
+| Pi (`packages/ai` + `packages/agent`) | 独立 LLM API、可转换模型消息、统一流式事件、工具循环 | `contracts` + `models/adapters` + `context/model_view.py` + `runtime` | 不引入 TypeScript 包布局；不将内存消息视图当 SQLite 权威 |
+| Goose (`goose-provider-types` + `goose-providers` + Agent) | Provider 统一 Trait、独立供应商实现、共享消息与 Tool 协议 | `ports/model.py` + `models/adapters` + `contracts` | 不复制 Rust crates；不牺牲 Trailcore 的 ExecutionLedger/审批恢复不变量 |
+
+新 API 协议接入必须补齐：请求编码、响应与流归一化、原生续接、工具和多模态映射、能力声明与错误分类、跨 Provider 切换测试，而不是只添加模型名称或新的 Base URL。来源见第 37 章。
+
 ## 5. Prompt、上下文窗口与多模态组装
 
-**集成约定：** `ContextSnapshot` 是每次模型调用的派生不可变输入，必须追踪 source_message_ids、InstructionSnapshot、Skill/Memory 来源与 token budget。CompactionRecord 需保存压缩边界和版本，并可以从 SQLite 的规范化历史重建；模型请求不能依赖不可靠的 UI stream。
+**集成约定：** `ContextSnapshot` 是每次模型调用基于已冻结目标能力生成的派生不可变输入；`ModelViewCompiler` 负责将已选择事实编译成目标模型可解释的 Message[]。快照必须追踪 source_message_ids、InstructionSnapshot、Skill/Memory 来源与 token budget。CompactionRecord 需保存压缩边界和版本，并可以从 SQLite 的规范化历史重建；模型请求不能依赖不可靠的 UI stream，也不能直接拼厂商原生 JSON。
 
 
 ![上下文构建与压缩流程图](assets/context.svg)
 
 
-**构建步骤：** Runner 给出当前任务、模型能力和 Token 预算；ContextBuilder 拉取会话事实、可访问的代码片段、技能指令和必要的 Memory；先区分可信系统配置与来自文件、工具、网络的不可信观察数据，再进行相关性排序、裁剪与摘要；最后按目标模型的上下文上限预留输出空间并形成 `ModelMessage[]`。最终消息交给厂商 Adapter，但不修改已经持久化的原始历史。
+**构建步骤：** Runner 先请求 ModelRouter/ConfigResolver 确定目标模型及能力，然后给出当前任务、模型能力和 Token 预算；ContextBuilder 拉取会话事实、可访问的代码片段、技能指令和必要的 Memory；先区分可信系统配置与来自文件、工具、网络的不可信观察数据，再进行相关性排序、裁剪与摘要；最后按目标模型的上下文上限预留输出空间，经 `ModelViewCompiler` 编译成标准 `Message[]`。最终消息交给厂商 Adapter，但不修改已经持久化的原始历史。
 
 **失败与一致性：** 如果单个代码结果过大，保存完整内容为 Blob 并在上下文使用摘要/引用；压缩工具历史必须保持调用与结果配对；超预算、缺失图片能力、证据读取失败等情况应输出结构化错误或调整计划，而不是静默删除关键信息。**CompactionRecord 必须持久化源范围、哈希和摘要 Blob 引用，恢复时从 SQLite 已提交消息重建 Context；具体事务约束见 §10.13。**
 
@@ -955,6 +732,7 @@ ProxyGateway（外部协议输出编码 / SSE）
 | `InstructionResolver` | 组织系统指令、开发者指令、工作区规则、用户明确指令，处理来源和优先级 |
 | `PromptTemplateRegistry` | 管理系统模板、代码任务模板、工具使用规则与版本 |
 | `ContextBuilder` | 从会话、代码、检索、记忆、任务状态构建一次输入 |
+| `ModelViewCompiler` | 过滤非消息事实、保留 ToolCall—ToolResult 配对和来源；根据目标能力编译标准 Message[] |
 | `TokenBudgeter` | 预留输出 token、工具定义 token、系统指令和安全余量 |
 | `HistorySelector` | 保留最新对话、重要工具结果、关键约束、待完成任务 |
 | `Compactor` | 在上下文过长时创建可追溯摘要，不删除原始历史 |
@@ -987,8 +765,9 @@ Token Budget / Capability Check / Provider Translation
 3. 工具输出做长度上限、结构提取和 Blob 引用，避免数 MB 日志填满上下文。
 4. 代码片段保持路径、行号、commit/hash 标记，避免引用过期内容。
 5. 摘要结果必须含来源范围/版本，避免无法核验的“模型记忆”。
-6. 任务内工具调用—结果必须成对保留，不生成孤立 ToolResult。
+6. 任务内工具调用—结果必须成对保留，不生成孤立 ToolResult；不能把历史 ToolCall 重新派发。
 7. 当前模型不支持图片时，需明确拒绝、调用受控预处理组件或路由到支持图片的模型，不静默丢图。
+8. 切换 Provider 时可剥离不可移植 thinking/签名，保持文本、工具 ID、工具结果；如原生状态是安全续接必需，必须拒绝请求。
 
 ---
 
@@ -1117,48 +896,20 @@ FUNCTION handle_tool(run, call):
 
 ### 7.2 Backend 接口示意
 
-```python
-# src/trailcore/sandbox/contracts.py
-from typing import AsyncIterator, Protocol
-from pydantic import BaseModel
+```text
+SandboxSpec: 镜像/后端引用、CPU/内存/磁盘配额、网络策略、TTL、工作区路径
+ExecRequest: command, cwd, timeout, max_output_bytes, environment(白名单)
+ExecResult: exit_code?, stdout_ref?, stderr_ref?, timed_out, cancelled, duration
+SandboxHandle: sandbox_id, backend, workspace_path, lease/fencing 信息
 
-class SandboxSpec(BaseModel):
-    image: str
-    cpu_limit: float | None = None
-    memory_mb: int = 1024
-    disk_mb: int = 2048
-    network_mode: str = "none"
-    ttl_seconds: int = 3600
-    workspace_path: str = "/workspace"
-
-class ExecRequest(BaseModel):
-    command: str
-    cwd: str = "/workspace"
-    timeout_seconds: int = 60
-    max_output_bytes: int = 1_000_000
-    env: dict[str, str] | None = None
-
-class ExecResult(BaseModel):
-    exit_code: int | None
-    stdout: str
-    stderr: str
-    timed_out: bool = False
-    cancelled: bool = False
-    duration_ms: int | None = None
-
-class SandboxHandle(BaseModel):
-    sandbox_id: str
-    backend: str
-    workspace_path: str
-
-class SandboxBackend(Protocol):
-    async def create(self, spec: SandboxSpec) -> SandboxHandle: ...
-    async def exec(self, handle: SandboxHandle, req: ExecRequest) -> ExecResult: ...
-    async def read_file(self, handle: SandboxHandle, path: str) -> bytes: ...
-    async def write_file(self, handle: SandboxHandle, path: str, data: bytes) -> None: ...
-    async def destroy(self, handle: SandboxHandle) -> None: ...
+SandboxBackend:
+  CREATE(spec) -> handle
+  EXEC(handle, request) -> 结构化结果/受控流
+  READ_FILE(handle, path) -> 受控内容
+  WRITE_FILE(handle, path, data) -> 受控写入结果
+  DESTROY(handle) -> 回收
+额外能力如 PTY、上传下载、快照和信号通过 Capability/独立 Port 协商。
 ```
-
 `PTY`、`upload/download`、`list_dir`、`signal_process`、`snapshot`、`resume` 可拆成可选 Capability/独立 Protocol；不能要求不支持这些能力的后端虚假实现。对于持续运行的进程，额外定义 `ProcessHandle` 和异步输出流。
 
 ### 7.3 推荐的后端选择
@@ -1175,26 +926,18 @@ class SandboxBackend(Protocol):
 
 ### 7.4 Docker 后端的执行策略
 
-推荐将用户工作区放入受限沙箱路径，不直接将整个宿主用户目录或 Docker socket 挂入容器。下述命令用于展示约束组合，**不是已经完成威胁建模的安全模板**：
+推荐将用户工作区放入受限沙箱路径，不直接将整个宿主用户目录或 Docker socket 挂入容器。执行约束伪代码（具体参数由后端及威胁模型确定）：
 
-```bash
-docker run --rm \
-  --name agent-sbx-example \
-  --network none \
-  --cpus 1 \
-  --memory 1g \
-  --pids-limit 128 \
-  --cap-drop ALL \
-  --security-opt no-new-privileges \
-  --read-only \
-  --tmpfs /tmp:rw,nosuid,nodev,size=128m \
-  --user 1000:1000 \
-  --mount type=volume,source=agent_workspace_example,target=/workspace \
-  --workdir /workspace \
-  agent-sandbox-image:locked-tag \
-  sh -lc 'python -m pytest -q'
+```text
+FUNCTION EXECUTE_IN_DOCKER(authorized_request):
+  CHECK 镜像来源/固定版本与租约
+  SET 禁止特权、最小容器权限、非 root、文件挂载白名单
+  SET 默认网络限制、CPU/内存/PID/磁盘/时长配额
+  SET 可写目录范围、临时目录权限、系统调用与安全策略
+  EXECUTE 请求的已授权命令并收集结构化执行证据
+  CLEANUP 进程/挂载/容器租约
+规则：具体 Docker 参数由所选后端和威胁模型决定，不把命令示例当安全模板。
 ```
-
 额外要求：限制镜像来源和版本、避免特权模式、不要挂载 Docker daemon socket、避免宿主敏感文件的 bind mount；根据需要启用 user namespace/rootless、seccomp、AppArmor/SELinux 等。无网络沙箱与需要依赖下载/访问测试服务的场景，应区分网络策略或使用代理 allowlist，不应默认开全网。并发多租户系统需要更严格的硬隔离评估。
 
 ### 7.5 会话与沙箱生命周期
@@ -1287,34 +1030,22 @@ Model adapter returns provider-native tool result
 
 **工具不是越多越好**：工具清单应按任务/阶段动态收敛，详细工具参数应支持延迟发现，减少上下文 token 和错误选择率。
 
-### 8.2 Bash 工具的 Schema 示例
+### 8.2 Bash 工具的 Schema 语义
 
-```json
-{
-  "type": "function",
-  "name": "run_bash",
-  "description": "Execute a shell command inside the allocated sandbox workspace.",
-  "parameters": {
-    "type": "object",
-    "properties": {
-      "command": {
-        "type": "string",
-        "description": "Complete shell command to run inside the sandbox"
-      },
-      "timeout_seconds": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 600
-      }
-    },
-    "required": ["command"],
-    "additionalProperties": false
-  },
-  "strict": false
-}
+```text
+ToolDefinition(run_bash):
+  说明：在已授权的沙箱工作区内执行命令
+  parameters_schema:
+    command: 必填字符串
+    timeout_seconds: 可选整数（1..600；还需受 Run 截止时间限制）
+    未声明字段: 拒绝
+  effect_class: OPAQUE_SIDE_EFFECT
+  handler_ref: 已注册 Bash Handler
+
+ProviderAdapter 根据目标 API 的工具声明格式和 strict 能力生成原生 Schema，
+不得把本内部契约直接作为任何厂商的原生请求。
 ```
-
-此片段展示**OpenAI Responses 风格的函数工具定义**。如果切换到严格模式，必须将 Schema 规范化为目标接口允许的 strict 子集，包括可选字段、`required`、`additionalProperties` 的语义，不能只把 `strict` 改成 `true` 就假定兼容所有 Provider。
+对应 ProviderAdapter 必须针对目标接口严格转换工具 Schema，并校验可选字段、必填规则、未知属性与 strict 能力；不能假设一种 JSON Schema 在所有 Provider 上语义一致。
 
 ### 8.3 读写与补丁的独立价值
 
@@ -1512,186 +1243,56 @@ Acquire lease/fence → SQLite/schema check → validate latest checkpoint
 
 所有**持久化事实**使用统一的 `PersistedEvent` 信封，而不是把 CLI 的每个流式字符写入 Journal：
 
-```json
-{
-  "schema_version": 1,
-  "event_id": "evt_01JABC",
-  "session_id": "sess_001",
-  "session_seq": 42,
-  "run_id": "run_003",
-  "run_seq": 11,
-  "event_type": "tool.execution.completed",
-  "occurred_at": "2026-11-03T08:00:00Z",
-  "payload": {
-    "execution_id": "exec_008",
-    "call_id": "call_008",
-    "result_ref": "blob:sha256:..."
-  }
-}
+```text
+PersistedEvent:
+  event_id: 全局唯一
+  session_id + session_seq: 会话内严格递增
+  run_id? + run_seq?: 同时存在或同时为空；Run 内严格递增
+  schema_version, event_type, occurred_at, payload_ref / payload
+例：工具执行完成事实关联 execution_id、call_id 和 result_ref。
+规则：序号由同一 SQLite 写事务分配；临时 token delta 不算持久事实。
 ```
-
 `session_seq` 在一个 Session 中单调递增，`run_seq` 在一个 Run 中单调递增；二者均由**SQLite 写事务内**分配，不能由系统时间或进程内计数器生成。`event_id` 全局唯一；`call_id` 必须能关联到同一 Run 中已提交的 Assistant ToolCall。Session 级事件可令 `run_id/run_seq` 为 `null`。EventBus 用于展示的 `stream.delta` 可以不进入持久化事实日志；只有模型的**完整规范化回复**才使相关 ToolCall 成为可调度的事实。
 
 最小事实事件集：`session.created`、`message.appended`、`run.started`、`model.response.completed`、`tool.execution.prepared`、`tool.execution.started`、`tool.execution.completed`、`tool.execution.unknown`、`run.state.changed`、`context.compacted`、`approval.decided`、`run.completed`。事件名应通过枚举或注册表管理，新增事件保留向后兼容解析能力。
 
 **事件、消息、状态、检查点之间的关系**：规范化消息的正文作为事实事件携带或由其不可变引用定位；`messages` 是便于分页查询的持久化视图；`runs` 是当前状态投影；`checkpoints` 是从既有事实计算出的加速快照。恢复时优先验证它们引用的事件位置，不能拿旧快照覆盖后续已提交的事实。
 
-### 10.8 SQLite V1 参考表结构与不可违反的不变量
+### 10.8 SQLite 核心逻辑表与不可违反的不变量
 
-下面是**核心 DDL 参考契约**，包含 ToolCall 意图唯一性与审批关联；实际迁移还须补齐 Turn/Config/Workspace 的引用表和所有索引，不能把本段当作完整生产迁移。SQLite 每个连接必须启用 `foreign_keys`；迁移脚本还需要 `schema_migrations`、完整索引与升级/回滚策略。`payload_json` 为序列化内容，实际要做 Schema 版本校验、敏感信息脱敏和大小上限控制。
+以下仅规定**逻辑表与数据库不变量**，不约束具体 SQL 实现；正式数据库模块负责迁移、索引、引用表和完整故障测试。SQLite 每个连接必须启用 `foreign_keys`；迁移脚本还需要 `schema_migrations`、完整索引与升级/回滚策略。`payload_json` 为序列化内容，实际要做 Schema 版本校验、敏感信息脱敏和大小上限控制。
 
-```sql
-PRAGMA journal_mode = WAL;
-PRAGMA synchronous = FULL;
-PRAGMA foreign_keys = ON;
-PRAGMA busy_timeout = 5000;
+```text
+SQLite 核心实体与约束（逻辑模式，不是 DDL）：
+  sessions(session_id PK, workspace_id, revision, next_session_seq, created_at)
+  runs(run_id PK, session_id FK, status, phase, pause_reason?, config_snapshot_ref?,
+       version, next_run_seq, lease_owner?, lease_until_ms?, fencing_token, updated_at)
+  run_events(event_id PK, session_id FK, session_seq, run_id? FK, run_seq?,
+             event_type, schema_version, payload_json, occurred_at)
+  messages(message_id PK, session_id FK, run_id? FK, event_id UNIQUE FK,
+           role, message_json, schema_version)
+  jsonl_outbox(event_id PK/FK, exported_at?, export_attempts)
+  run_checkpoints(checkpoint_id PK, run_id FK, source_run_seq,
+                  state_schema_version, snapshot_json, created_at)
+  tool_calls((run_id,call_id) PK, turn_id, tool_name, arguments_json,
+             provider_call_ref?, intent_event_id FK, schema_version)
+  tool_executions(execution_id PK, (run_id,call_id) UNIQUE FK, tool_name,
+                  effect_class, status, args_ref, result_ref?, idempotency_key UNIQUE, version)
+  tool_attempts(attempt_id PK, execution_id FK, attempt_no, worker_id,
+                fencing_token, status, sandbox_ref?, started_at, completed_at?, observation_ref?)
+  approval_requests(approval_id PK, (run_id,call_id) FK, actor_id, args_hash,
+                    workspace_revision?, policy_version, mode, expires_at, status, created_at)
+  context_compactions(compaction_id PK, session_id FK, covered_session_seq,
+                      source_hash, summary_ref, schema_version, created_at)
+  workspace_snapshots(snapshot_id PK, run_id FK, workspace_id, manifest_ref,
+                      before_revision?, after_revision?, created_at)
 
-CREATE TABLE IF NOT EXISTS sessions (
-    session_id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL,
-    revision INTEGER NOT NULL DEFAULT 0,
-    next_session_seq INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS runs (
-    run_id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(session_id),
-    status TEXT NOT NULL,
-    phase TEXT NOT NULL,
-    pause_reason TEXT,
-    config_snapshot_ref TEXT,
-    version INTEGER NOT NULL DEFAULT 0,
-    next_run_seq INTEGER NOT NULL DEFAULT 1,
-    lease_owner TEXT,
-    lease_until_ms INTEGER,
-    fencing_token INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS run_events (
-    event_id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(session_id),
-    session_seq INTEGER NOT NULL,
-    run_id TEXT REFERENCES runs(run_id),
-    run_seq INTEGER,
-    event_type TEXT NOT NULL,
-    schema_version INTEGER NOT NULL,
-    payload_json TEXT NOT NULL,
-    occurred_at TEXT NOT NULL,
-    UNIQUE(session_id, session_seq),
-    UNIQUE(run_id, run_seq),
-    CHECK ((run_id IS NULL AND run_seq IS NULL)
-        OR (run_id IS NOT NULL AND run_seq IS NOT NULL))
-);
-
-CREATE INDEX IF NOT EXISTS ix_run_events_run
-    ON run_events(run_id, run_seq);
-
-CREATE TABLE IF NOT EXISTS messages (
-    message_id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(session_id),
-    run_id TEXT REFERENCES runs(run_id),
-    event_id TEXT NOT NULL UNIQUE REFERENCES run_events(event_id),
-    role TEXT NOT NULL,
-    message_json TEXT NOT NULL,
-    schema_version INTEGER NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS jsonl_outbox (
-    event_id TEXT PRIMARY KEY REFERENCES run_events(event_id),
-    exported_at TEXT,
-    export_attempts INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS run_checkpoints (
-    checkpoint_id TEXT PRIMARY KEY,
-    run_id TEXT NOT NULL REFERENCES runs(run_id),
-    source_run_seq INTEGER NOT NULL,
-    state_schema_version INTEGER NOT NULL,
-    snapshot_json TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    UNIQUE(run_id, source_run_seq)
-);
-
--- 每个完整 ToolCall 在 AssistantMessage 与事件提交的同一事务中保存。
-CREATE TABLE IF NOT EXISTS tool_calls (
-    run_id TEXT NOT NULL REFERENCES runs(run_id),
-    call_id TEXT NOT NULL,
-    turn_id TEXT NOT NULL,
-    tool_name TEXT NOT NULL,
-    arguments_json TEXT NOT NULL,
-    provider_call_ref TEXT,
-    intent_event_id TEXT NOT NULL REFERENCES run_events(event_id),
-    schema_version INTEGER NOT NULL,
-    PRIMARY KEY (run_id, call_id)
-);
-
-CREATE TABLE IF NOT EXISTS tool_executions (
-    execution_id TEXT PRIMARY KEY,
-    run_id TEXT NOT NULL REFERENCES runs(run_id),
-    call_id TEXT NOT NULL,
-    tool_name TEXT NOT NULL,
-    effect_class TEXT NOT NULL,
-    status TEXT NOT NULL,
-    args_ref TEXT NOT NULL,
-    result_ref TEXT,
-    idempotency_key TEXT NOT NULL UNIQUE,
-    version INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(run_id, call_id),
-    FOREIGN KEY (run_id, call_id) REFERENCES tool_calls(run_id, call_id)
-);
-
-CREATE TABLE IF NOT EXISTS tool_attempts (
-    attempt_id TEXT PRIMARY KEY,
-    execution_id TEXT NOT NULL REFERENCES tool_executions(execution_id),
-    attempt_no INTEGER NOT NULL,
-    worker_id TEXT NOT NULL,
-    fencing_token INTEGER NOT NULL,
-    status TEXT NOT NULL,
-    sandbox_ref TEXT,
-    started_at TEXT NOT NULL,
-    completed_at TEXT,
-    observation_ref TEXT,
-    UNIQUE(execution_id, attempt_no)
-);
-
-CREATE TABLE IF NOT EXISTS approval_requests (
-    approval_id TEXT PRIMARY KEY,
-    run_id TEXT NOT NULL,
-    call_id TEXT NOT NULL,
-    actor_id TEXT NOT NULL,
-    args_hash TEXT NOT NULL,
-    workspace_revision TEXT,
-    policy_version TEXT NOT NULL,
-    mode TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (run_id, call_id) REFERENCES tool_calls(run_id, call_id)
-);
-
-CREATE TABLE IF NOT EXISTS context_compactions (
-    compaction_id TEXT PRIMARY KEY,
-    session_id TEXT NOT NULL REFERENCES sessions(session_id),
-    covered_session_seq INTEGER NOT NULL,
-    source_hash TEXT NOT NULL,
-    summary_ref TEXT NOT NULL,
-    schema_version INTEGER NOT NULL,
-    created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS workspace_snapshots (
-    snapshot_id TEXT PRIMARY KEY,
-    run_id TEXT NOT NULL REFERENCES runs(run_id),
-    workspace_id TEXT NOT NULL,
-    manifest_ref TEXT NOT NULL,
-    before_revision TEXT,
-    after_revision TEXT,
-    created_at TEXT NOT NULL
-);
+唯一约束：(session_id,session_seq)、(run_id,run_seq)、(execution_id,attempt_no)。
+一致性约束：run_id 与 run_seq 同时为空/非空；同一 ToolCall 仅有一个
+  逻辑 ExecutionRecord；每次真实 Attempt 独立记录；外键必须检查。
+数据库配置：WAL、foreign_keys=ON、适当 busy_timeout；迁移带版本与索引。
+此处只规定表职责与不变量；正式迁移 DDL 在数据库模块实现时编写和测试。
 ```
-
 **必须满足的数据库不变量**：
 
 1. `(session_id, session_seq)` 与 `(run_id, run_seq)` 均唯一且不可回退；同一消息的 `event_id` 不可重复入库。
@@ -1726,31 +1327,19 @@ COMMIT（确认权威状态已持久化）
            └─ 回写 Outbox 已导出进度
 ```
 
-参考 Python 事务边界（示意，使用 Python 标准库 `sqlite3`；内部不存在网络调用或 Shell）：
+事务边界伪代码：
 
-```python
-from contextlib import contextmanager
-
-@contextmanager
-def write_tx(conn):
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        yield conn
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
-
-# with write_tx(conn) as tx:
-#     seq = reserve_next_sequence(tx, session_id, run_id)
-#     append_fact_event(tx, event, seq)
-#     apply_domain_projection(tx, event)
-#     maybe_save_run_checkpoint(tx, state, seq)
-#     enqueue_jsonl_outbox(tx, event.event_id)
-# 警告：reserve/append/apply 必须全部实现并检查 CAS 版本，不能只复制此示意。
+```text
+FUNCTION COMMIT_FACTS_WITH_OUTBOX(unit_of_work, expected_version, fence):
+  BEGIN 一次短 SQLite 写事务
+  CHECK 运行版本、租约/fence、领域约束
+  ALLOCATE 会话/Run 事件序号
+  INSERT 权威事实事件 + 消息/执行状态/Checkpoint 等相应投影
+  INSERT 同一事件的 Outbox 待导出记录
+  COMMIT
+  ON ERROR: ROLLBACK 并原样传播错误
+外部调用、Shell 与网络 I/O 不得位于该 SQLite 事务中。
 ```
-
 **为什么需要 Outbox**：SQLite 与文件系统不共享原子事务。若 SQLite COMMIT 后进程终止，JSONL 会暂时落后，但可以从 SQLite 重新导出；反向顺序会使 JSONL 出现没有提交的“假事实”，因此不采用。
 
 **JSONL 文件规范**：UTF-8、每行一个完整 JSON 对象、末尾换行；必须携带稳定 `event_id` 和序号；同 Session 一条有序日志流，轮转时显式记录 Segment 边界。写文件时**不要直接将 SQLite 中的 `payload_json` 原样拼接**，而应统一生成确定性信封（字段顺序、编码、换行约定稳定）。
@@ -1775,22 +1364,14 @@ SQLite 连接初始设置为 WAL + `synchronous=FULL`、外键开启、`busy_tim
 
 **RunCheckpoint 不等于 Session，也不等于 Code Rewind**。Checkpoint 只存少量可序列化的控制状态，消息、产物、工具结果通过不可变引用获取：
 
-```json
-{
-  "state_schema_version": 1,
-  "run_id": "run_003",
-  "status": "RUNNING",
-  "phase": "WAIT_TOOL",
-  "last_applied_run_seq": 12,
-  "pending_execution_ids": ["exec_008"],
-  "budget": {"turns": 4, "tokens": 11800},
-  "profile_snapshot_ref": "cfg:sha256:...",
-  "instruction_snapshot_ref": "ins:sha256:...",
-  "workspace_revision_ref": "rev_011",
-  "context_compaction_ref": "cmp_002"
-}
+```text
+RunCheckpoint:
+  state_schema_version, run_id, status, phase, last_applied_run_seq,
+  pending_execution_ids[], budget, profile_snapshot_ref,
+  instruction_snapshot_ref, workspace_revision_ref, context_compaction_ref?
+规则：Checkpoint 保存可恢复的控制事实与引用；
+  source_run_seq 必须等于 last_applied_run_seq；不序列化协程/Socket/进程状态。
 ```
-
 `source_run_seq` 必须与快照的 `last_applied_run_seq` 一致；快照写入的事务要检查 `runs.version` 与持有的 fencing token。快照存储的是**可以恢复的阶段**，不是 Python 协程栈、未完成的 socket 连接或正在运行的 Bash 进程。一次中断恢复可能需要重新发起模型请求（可能导致额外模型费用），但**未确认的有副作用工具不能默认重新调用**。
 
 **恢复算法**（按此顺序）：
@@ -1833,29 +1414,17 @@ V1 的执行状态：`PREPARED`（意图已持久化）、`RUNNING`（执行尝�
 
 下面是租约获取与状态更新的 **SQLite SQL 模式**（在 `BEGIN IMMEDIATE` 中运行，并检查返回行数；`:now_ms`、`:ttl_ms` 来自统一的时间服务，不能让不同进程各自随意解释时区和时钟漂移）：
 
-```sql
--- 取得空闲或已过期的 RunLease（SQLite 支持 RETURNING 的版本）
-UPDATE runs
-SET lease_owner = :worker_id,
-    lease_until_ms = :now_ms + :ttl_ms,
-    fencing_token = fencing_token + 1,
-    version = version + 1
-WHERE run_id = :run_id
-  AND (lease_owner IS NULL OR lease_until_ms < :now_ms)
-RETURNING fencing_token, version;
+```text
+FUNCTION ACQUIRE_RUN_LEASE(run_id, worker_id, now, ttl):
+  ATOMIC UPDATE WHEN 无租约或旧租约已过期
+  SET owner=worker_id, expires=now+ttl, fencing_token += 1, version += 1
+  RETURN 新 fence/version；否则返回租约冲突
 
--- 每次持久化状态迁移都要同时检查 owner/token/version/有效期
-UPDATE runs
-SET status = :new_status,
-    phase = :new_phase,
-    version = version + 1
-WHERE run_id = :run_id
-  AND version = :expected_version
-  AND lease_owner = :worker_id
-  AND fencing_token = :fencing_token
-  AND lease_until_ms >= :now_ms;
+FUNCTION COMMIT_RUN_TRANSITION(run_id, expected_version, fence, owner, now):
+  ATOMIC UPDATE ONLY IF 版本、owner、fence、租约有效期全部匹配
+  SET 新 status/phase 与 version += 1
+  IF 任一条件不匹配: 拒绝陈旧写入，禁止发布新事实
 ```
-
 取租约成功后仍需要**续租、主动释放与失联接管**的接口；如果更新影响 0 行，表示竞争失败或执行权已过期，整个事务必须回滚。长时间运行的命令在租约过期后不能默认由新 Worker 重复执行，应先核对原沙箱进程或将结果标记 `UNKNOWN`。多进程争抢与时钟异常须写单独测试。
 
 V1 可以限制同一 Session 同时只跑一个**写入工作区的 Run**，先验证串行执行；之后再扩展并行 Subagent / Worktree。不要为了“支持并行”绕开文件锁和工作区版本检查。
@@ -1897,41 +1466,18 @@ V1 可以限制同一 Session 同时只跑一个**写入工作区的 Run**，先
 
 ### 10.16 持久事件与 Ports/UoW 接口
 
-```python
-from dataclasses import dataclass
-from datetime import datetime
-from typing import Any, Protocol
-
-@dataclass(frozen=True)
-class PersistedEvent:
-    event_id: str
-    session_id: str
-    session_seq: int
-    run_id: str | None
-    run_seq: int | None
-    event_type: str
-    payload: dict[str, Any]
-    schema_version: int
-    occurred_at: datetime
-
-class EventStorePort(Protocol):
-    async def list_after(self, run_id: str, run_seq: int) -> list[PersistedEvent]: ...
-
-class CheckpointStorePort(Protocol):
-    async def load_latest_valid(self, run_id: str): ...
-
-class ExecutionStorePort(Protocol):
-    async def get_by_call(self, run_id: str, call_id: str): ...
-    async def list_unconfirmed(self, run_id: str): ...
-
-class JournalProjectorPort(Protocol):
-    async def project_session(self, session_id: str) -> int: ...
-    async def verify_and_repair(self, session_id: str): ...
-
-class RecoveryPort(Protocol):
-    async def recover(self, run_id: str): ...  # 返回 ResumeDecision
+```text
+PersistedEvent: event_id, session_id, session_seq, run_id?, run_seq?,
+  event_type, payload, schema_version, occurred_at
+EventStorePort.LIST_AFTER(run_id, run_seq) -> 已提交事件[]
+CheckpointStorePort.LOAD_LATEST_VALID(run_id) -> Checkpoint?
+ExecutionStorePort.GET_BY_CALL(run_id, call_id) -> ExecutionRecord?
+ExecutionStorePort.LIST_UNCONFIRMED(run_id) -> ExecutionRecord[]
+JournalProjectorPort.PROJECT_SESSION(session_id) -> 已投影水位
+JournalProjectorPort.VERIFY_AND_REPAIR(session_id) -> 校验/修复报告
+RecoveryPort.RECOVER(run_id) -> ResumeDecision
+规则：Port 契约描述行为，返回值与错误类型由对应模块正式确定。
 ```
-
 持久事件的 `session_seq` 和 `run_seq` 必须由 SQLite UoW 分配（Session 级事件的后者为空），并匹配 §10.7 的事件信封与 §10.8 DDL。事件写入、RunState、关联消息、Ledger、Checkpoint 和 Outbox 的跨表更新只通过 `PersistenceUnitOfWork` 一次短事务完成；单独的 `EventStorePort` 不暴露任意独立 COMMIT。`RecoveryPort` 仅返回安全恢复决策，不能在事件 replay 时触发外部 Handler。`JournalProjectorPort` 在数据库提交后异步投影。
 
 ### 10.17 持久化模块验收矩阵
@@ -1999,24 +1545,13 @@ PolicyEngine
 
 ### 11.3 PolicyDecision（`contracts/security.py`）
 
-```python
-from enum import StrEnum
-from pydantic import BaseModel, ConfigDict
-
-class Decision(StrEnum):
-    ALLOW = "allow"
-    DENY = "deny"
-    ASK = "ask"
-
-class PolicyDecision(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    decision: Decision
-    reason: str
-    matched_rule_ids: tuple[str, ...] = ()
-    bound_args_hash: str  # 对规范化工具名、参数、资源作用域和版本的稳定摘要
-    approval_id: str | None = None
+```text
+Decision = ALLOW | DENY | ASK
+PolicyDecision:
+  decision, reason, matched_rule_ids[], bound_args_hash, approval_id?
+规则：bound_args_hash 绑定规范化后的工具名、参数、资源作用域与版本。
+  ASK 只创建审批意图；审批答复后仍须复核权限与参数。
 ```
-
 `ApprovalRequest` 记录 `(run_id, call_id)`、actor、工作区及修订、模式、Policy 版本、参数摘要、风险说明、到期时间和状态。`ASK` 审批时不保持 DB 写事务或占用执行器；返回后须对精确参数、资源版本、actor 和当前可信策略重新判定。`DENY` 可以产生没有 `execution_id` 的已提交 ToolResult。批准不等于绕过最终 Policy。
 
 ### 11.4 Prompt Injection 防线
@@ -2100,20 +1635,13 @@ RunEvent {
 
 ### 13.1 Task 模型
 
-```python
-from pydantic import BaseModel, Field
-from typing import Literal
-
-class TaskNode(BaseModel):
-    task_id: str
-    title: str
-    description: str
-    status: Literal["pending", "running", "blocked", "done", "failed"]
-    depends_on: list[str] = Field(default_factory=list)
-    assigned_agent_id: str | None = None
-    artifacts: list[str] = Field(default_factory=list)
+```text
+TaskNode:
+  task_id, title, description,
+  status = PENDING | RUNNING | BLOCKED | DONE | FAILED,
+  depends_on[], assigned_agent_id?, artifact_refs[]
+规则：DAG 无环；依赖、进度与完成证据版本化保存。
 ```
-
 Task graph 可支持复杂工作：需求分析 → 搜索符号 → 编辑 → 运行测试 → 修复 → 评审。计划是动态状态，可根据工具输出更新，但每次修改应有事件与版本。
 
 ### 13.2 Planner 与 Scheduler 分离
@@ -2173,14 +1701,13 @@ Trailcore 基线提供 `Glob`、`Grep`、文件读取和可选的 AST/LSP 符号
 
 ### 14.3 MemoryStore 接口
 
-```python
-class MemoryStore:
-    async def search(self, query, scope, limit=10): ...
-    async def upsert(self, fact, source_refs, scope, version): ...
-    async def invalidate(self, memory_id, reason): ...
-    async def get(self, memory_id): ...
+```text
+MemoryStore.SEARCH(query, allowed_scope, limit) -> MemoryHit[]
+MemoryStore.UPSERT(fact, source_refs, scope, expected_revision) -> MemoryRecord
+MemoryStore.INVALIDATE(memory_id, reason) -> 新状态
+MemoryStore.GET(memory_id) -> MemoryRecord?
+规则：查询与修改都要进行作用域/版本检查；不得将工具输出自动升级为可信规则。
 ```
-
 写入记忆应有来源、作用域、保留期限和更新策略；来自不可信工具输出的内容不能未经审查转成可靠长期规则。
 
 ### 14.4 Skills 加载过程
@@ -2377,14 +1904,12 @@ interfaces/cli/
 建议命令层支持：
 
 ```text
-trailcore chat [--workspace PATH]
-trailcore run "修复某个测试" [--model ALIAS]
-trailcore resume RUN_ID
-trailcore sessions list
-trailcore runs inspect RUN_ID
-trailcore models list
-trailcore tools list
-trailcore sandbox inspect SESSION_ID
+CLI 入口行为：
+  CHAT(workspace?, model?) → 创建/复用会话并交互
+  RUN(goal, model?) → 创建新 Run
+  RESUME(run_id) → 检查恢复条件并继续
+  SESSION_LIST / RUN_INSPECT / MODEL_LIST / TOOL_LIST / SANDBOX_INSPECT
+规则：终端命令根名称为 trailcore；具体命令参数由 CLI 模块契约确定。
 ```
 
 CLI 内部使用 `ApplicationService`，而不是自己创建工具调用循环。交互式运行使用事件流更新屏幕，后台运行通过同一套 Run API 查询。
@@ -2463,8 +1988,8 @@ models/
 | A. 冻结配置 | 3 | RunConfigSnapshot（模型 Profile、工具集、策略/Mode、Instruction 和 Skill 版本） | 在事件中保存可验证的引用，不保存凭据明文 |
 | B. 运行恢复 | 4 | Runner 获取 RunLease；若是 resume，RecoveryCoordinator 加载 Checkpoint/事件/执行账本 | 尚有 UNKNOWN 副作用就暂停等待对账，不能直接重新执行 |
 | B. 收集输入 | 5 | ContextBuilder ← SessionHistory / Instructions / Memory / Skills / CodeEvidence / AttachmentResolver（部分按需） | 每次 Model Call 重建 ContextSnapshot，并检查来源、ACL、token 预算 |
-| C. 模型调用 | 6 | Runtime → ModelGateway → Router/Profile → ProviderAdapter → 模型 | 保存请求相关引用；流式增量为临时展示，完整 ToolCall 未验证前不能执行 |
-| C. 响应提交 | 7 | 完整 ModelResponse → Normalization → UoW.commit(AssistantMessage + tool intents + usage/event) | **模型响应提交成功后**才进入工具执行 |
+| C. 模型调用 | 6 | Runtime → ModelRouter/ConfigResolver（确定目标能力）→ ContextBuilder/ModelViewCompiler → ModelGateway/ProviderAdapter → 模型 | 保存请求相关引用；流式增量为临时展示，完整 ToolCall 未验证前不能执行 |
+| C. 响应提交 | 7 | 完整 ModelResponse（有序 assistant_messages[]）→ UoW.commit(Messages + 派生的 tool intents + usage/event) | **模型响应提交成功后**才进入工具执行 |
 | D. 工具门禁 | 8 | Tool Registry → Schema Validation → PreliminaryPolicy → 经单独授权的 PreHooks → FinalPolicy | 明确三分支 DENY / ASK / ALLOW；Hook 不可放宽硬性拒绝 |
 | D. 工具审批 | 9 | `ASK` → ApprovalRequest + RunStatus=WAITING_APPROVAL；用户审批后重新校验 | 绑定 args_hash / actor / workspace / policy revision / expiry |
 | D. 记录意图 | 10 | `ALLOW` → UoW 提交 PREPARED ExecutionRecord 和精确参数引用 | **不得在此提交之前触发外部副作用** |
@@ -2574,28 +2099,36 @@ Trailcore starts/resumes Run
 
 `/model`、`/skills`、`/memory`、`/rewind` 等确定性命令由 CommandDispatcher 负责，不需要模型推断配置变更。命令若产生副作用（如 rewind 或安装扩展）也必须具备明确授权和审计。自然语言中的“请修改代码”才进入 Agent Loop。`PluginManager` 主要在装配/启停时改变可用能力目录，不是每个模型回合都动态安装插件。
 
-### 19.9 OpenAI Responses 工具协议片段（仅映射示意）
+### 19.9 OpenAI Responses 工具协议映射
 
-```json
-{"type":"function_call","id":"fc_example_1","call_id":"call_example_1","name":"run_bash","arguments":"{\"command\":\"pytest -q\"}"}
+```text
+OpenAI Responses Adapter 映射：
+  原生 output 中的 function_call Item
+    → 规范化 ToolCall(name, call_id, arguments, provider_call_ref)
+  工具结果 → function_call_output，必须复用原 call_id
+  Item ID 与 call_id 不能混淆；原生续接和 reasoning 状态另存 ProviderState。
 ```
-
 内部 `ToolCall` 必须用 `call_id` 关联结果，不能把 `id` 和 `call_id` 混淆。发送给 Responses 的输出项采用 `function_call_output`，并使用同一 `call_id`。Provider 相关的连续响应句柄、推理对象、缓存标记必须由 Adapter 保存/处理，不能让 Runner 直接拼接 SDK 原生结构。协议的具体字段与能力以锁定的 API 版本官方文档为准。
 
-### 19.10 OpenAI Chat Completions 工具协议片段
+### 19.10 OpenAI Chat Completions 工具协议映射
 
-```json
-{"role":"assistant","tool_calls":[{"id":"call_example_1","type":"function","function":{"name":"run_bash","arguments":"{\"command\":\"pytest -q\"}"}}]}
+```text
+OpenAI Chat Completions Adapter 映射：
+  assistant.tool_calls[] → 一组 ToolCall（保留每个 id）
+  后续 tool 消息 → 使用相应 tool_call_id 回传工具结果
+  与 Responses 的 function_call_output 格式不同，不能混用。
 ```
-
 后续工具消息使用 `role="tool"` + `tool_call_id="call_example_1"`；**这不是 Responses 的 function_call_output 格式**。必须完整保留 assistant tool_calls 原始相关项后再构建 provider 请求。
 
-### 19.11 Anthropic Messages 工具协议片段
+### 19.11 Anthropic Messages 工具协议映射
 
-```json
-{"type":"tool_use","id":"toolu_example_1","name":"run_bash","input":{"command":"pytest -q"}}
+```text
+Anthropic Messages Adapter 映射：
+  assistant.content[] 中的 tool_use 块 → ToolCall(tool_use.id)
+  其余 text/thinking 块按原顺序保留或保存受控原生引用
+  后续 user.content 中的 tool_result 块 → 通过 tool_use_id 关联
+  多个 tool_use 必须分别关联、完整回传。
 ```
-
 对应的 `tool_result` 位于下一条 `role=user` 的 content block，并引用 `tool_use_id`。如果一个响应包含多个 tool_use block，应完整关联每个调用、回传其对应结果；不能只保存某个输出文本而丢失关联。对外部 API schema 进行严格版本化契约测试。
 
 ### 19.12 跨模型切换与 Context Reconstruction
@@ -2608,9 +2141,28 @@ Provider native response
    → target Adapter checks capabilities and builds provider-specific payload
 ```
 
-不要把 Anthropic 内部状态、OpenAI server response ID、不可移植推理内容当作通用纯文本。如果目标 Provider 不支持必要内容，必须显式失败或执行经授权的降级。更换 Profile 是未来模型请求的配置决策，不能修改已经完成模型调用的事实。
+不要把 Anthropic 内部状态、OpenAI server response ID、不可移植推理内容当作通用纯文本。如果目标 Provider 不支持必要内容，必须显式失败或执行经授权的降级。更换 Profile 是未来模型请求的配置决策，不能修改已经完成模型调用的事实。历史 `ToolCallPart` 不得重新执行，`ProviderStateRef` 在目标兼容性失效时被隔离。
 
 ---
+
+### 19.13 Gemini generateContent 工具协议映射
+
+```text
+Gemini candidate.content.parts[] 中的 functionCall
+  → 规范化 assistant ToolCallPart（保留候选、Part 与调用关联）
+functionResponse Part → 规范化 ToolResultPart（保留同一调用关联）
+thoughtSignature/原生续接块 → ProviderStateRef
+```
+
+Gemini 的工具与签名约束应由 Adapter 根据固定 API 版本验证；不可根据 OpenAI/Anthropic 的角色规则直接构造 Gemini 请求。
+
+### 19.14 消息与工具调用的终态规则
+
+- 模型响应中有文字 + 一个或多个工具调用：保存其有序内容，再将完整调用意图批量提交；工具调用不因先有文本就变成终态回答。
+- 响应中同时有 reasoning 引用和工具调用：保存同源必要原生状态；跨 Provider 只能编译可移植内容。
+- 流在工具参数/消息结束前中断：可推送的 UI Delta 不形成可执行 ToolCall；报告不完整终态。
+- 多工具返回顺序与请求顺序不同：按 `call_id` 对应，不靠数组位置或工具名匹配。
+- Provider 侧内置工具已由供应商执行：记为原生已处理事件，不再通过本地 ToolExecutor 派发；本地 Function Tool 仍必须通过 Policy/Ledger。
 
 ## 20. 项目源码目录与依赖方向
 
@@ -2618,63 +2170,97 @@ Provider native response
 
 ### 20.1 正式目录边界
 
-本章和第 36 章共用唯一命名：仓库、包、CLI 均为 `trailcore`；`contracts` 定义数据；`ports` 定义抽象接口；`bootstrap` 按配置装配具体依赖；`runtime` 和 `recovery` 通过接口协同。**统一采用 `contracts/messages.py`、`interfaces/cli/` 和 CLI `trailcore`；不使用旧 `trailcore.core` 包或旧 `agent` 命令。**
+本仓库为 Python 单包，不按 Pi 的 TypeScript packages 或 Goose 的 Rust crates 分拆构建。两者对 Trailcore 的作用是指导**职责隔离**，不是复制目录数目。
 
 ```text
 trailcore/
-├── pyproject.toml                         # uv package / CLI entrypoint
+├── README.md
+├── pyproject.toml
 ├── uv.lock
 ├── src/trailcore/
-│   ├── contracts/                         # Message / Run / Tool / Event / Context / Snapshot
-│   ├── ports/                             # ModelGatewayPort / ToolExecutorPort / ToolHandlerPort / Store/UoW Ports / SandboxPort
-│   ├── bootstrap/                         # Config / CompositionRoot / DI
-│   ├── interfaces/cli/                    # trailcore run, chat, resume, slash commands
-│   ├── interfaces/api/                    # optional API adapter
-│   ├── app/                               # ApplicationService
-│   ├── runtime/                           # Runner / StateMachine / Budget / Cancellation
-│   ├── context/                           # ContextBuilder / TokenBudget / Compaction
-│   ├── sessions/                          # SessionManager / History facade
-│   ├── models/                            # Gateway / Router / ProviderCatalog / Adapters
-│   ├── tools/                             # Registry / Schema / Executor / Builtins
-│   ├── security/                          # Policy / Approval / Secrets / Audit
-│   ├── persistence/                       # SQLite/UoW/Outbox/JSONL/Blob
-│   ├── recovery/                          # Coordinator / Replay / Reconcile / Lease
-│   ├── sandbox/                           # SandboxManager / Backend adapters
-│   ├── workspace/                         # FileSystem / ChangeSet / Snapshot / Rewind / Git
-│   ├── events/                            # EventBus / Publisher / Trace / Metrics
-│   ├── instructions/                      # Project Instructions / Resolver
-│   ├── commands/                          # CommandParser / Dispatcher
-│   ├── modes/                             # ModeSnapshot / mode policies
-│   ├── skills/                            # Discover / Select / Load / Invoke
-│   ├── hooks/                             # Hook registry / dispatcher / sandboxed handlers
-│   ├── memory/                            # Extract / Retrieve / Consolidate / Store
-│   ├── attachments/                       # AttachmentResolver / content references
-│   ├── code_intelligence/                 # AST / Symbol / LSP adapters
-│   ├── verification/                      # Verify / report / evidence
-│   ├── planning/                          # Planner / bounded scheduler
-│   ├── subagents/                         # ChildRun / delegation / merge
-│   ├── mcp/                               # MCP client / server tool adapter
-│   ├── plugins/                           # optional distribution and lifecycle
-│   └── evaluation/                        # offline harness and datasets
+│   ├── contracts/
+│   │   ├── messages.py           # Message / ContentPart / PersistedMessage
+│   │   ├── models.py             # ModelRequest / ModelResponse / ModelEvent / ModelCapabilities
+│   │   ├── tools.py              # ToolDefinition / ToolCall / ToolResult
+│   │   ├── runs.py               # Run / Turn / RunState / PauseReason
+│   │   ├── execution.py          # ExecutionRecord / ExecutionAttempt
+│   │   ├── events.py             # RunEvent / PersistedEvent
+│   │   ├── context.py            # ContextSnapshot / CompactionRecord
+│   │   ├── provider_state.py     # ProviderStateRef / ProviderScope
+│   │   ├── config.py             # RunConfigSnapshot
+│   │   ├── checkpoints.py        # RunCheckpoint
+│   │   ├── workspace.py          # WorkspaceChangeSet
+│   │   └── security.py           # PolicyDecision
+│   ├── ports/
+│   │   ├── model.py              # ModelGatewayPort / ProviderAdapterPort
+│   │   ├── storage.py            # UoW / Store / ProviderStateStorePort
+│   │   ├── tools.py              # ToolExecutorPort / ToolHandlerPort
+│   │   ├── sandbox.py
+│   │   ├── workspace.py
+│   │   └── security.py
+│   ├── bootstrap/               # Settings / Composition Root
+│   ├── interfaces/cli/          # CLI 输入和渲染
+│   ├── interfaces/api/          # 可选 HTTP API
+│   ├── app/                     # ApplicationService / CommandDispatcher
+│   ├── runtime/                 # AgentRunner / StateMachine / Budget / Cancellation
+│   ├── sessions/                # Session 生命周期 / 完整历史查询
+│   ├── context/
+│   │   ├── builder.py           # 已提交事实与证据生成 ContextSnapshot
+│   │   ├── selector.py          # 历史选择 / 配对
+│   │   ├── model_view.py        # 模型可见消息编译，不修改原始事实
+│   │   ├── token_budget.py
+│   │   └── compaction.py
+│   ├── models/
+│   │   ├── gateway.py           # 模型调用统一入口
+│   │   ├── registry.py          # 逻辑模型与能力
+│   │   ├── provider_catalog.py  # 供应商配置格式与支持协议
+│   │   ├── profiles.py          # Profile 及版本
+│   │   ├── config_resolver.py   # 解析一次请求的配置快照
+│   │   ├── router.py            # 能力和策略路由
+│   │   ├── adapter_registry.py  # adapter_id → 具体协议适配器
+│   │   ├── stream_assembler.py  # 统一 ModelEvent → 完整结果
+│   │   ├── usage.py
+│   │   ├── retry.py
+│   │   └── adapters/
+│   │       ├── openai_responses.py
+│   │       ├── openai_chat.py
+│   │       ├── anthropic_messages.py
+│   │       ├── gemini_generate.py
+│   │       └── bedrock_converse.py  # 适用时实现
+│   ├── tools/                   # Registry / Schema / Executor / Builtins
+│   ├── security/                # Policy / Approval / Credentials
+│   ├── persistence/
+│   │   ├── sqlite/              # UoW / MessageStore / EventStore / Ledger / Checkpoint / Outbox
+│   │   ├── jsonl/               # 已提交事实投影与修复
+│   │   └── blob/                # 内容寻址 Blob / ProviderState 数据
+│   ├── recovery/                # Lease / 纯事件重放 / 外部副作用对账
+│   ├── sandbox/                 # 执行后端与进程控制
+│   ├── workspace/               # 文件操作 / Snapshot / Git / Rewind
+│   ├── events/                  # 事实事件发布 / 临时 UI 流
+│   ├── instructions/  ├── commands/  ├── modes/
+│   ├── skills/        ├── hooks/     ├── memory/
+│   ├── mcp/           ├── attachments/ ├── code_intelligence/
+│   ├── verification/  ├── planning/  ├── subagents/
+│   ├── plugins/       └── evaluation/
 ├── tests/
 │   ├── unit/  ├── contract/  ├── integration/
 │   ├── recovery/  ├── security/  └── e2e/
 └── docs/
     ├── 整理架构与模块设计/
     │   ├── Trailcore_整体架构与模块设计.md
-    │   └── assets/
+    │   └── assets/architecture/*.svg
     └── 系统架构与工程实现规范/
         ├── Trailcore_系统架构与工程实现规范.md
-        └── assets/
+        └── assets/*.svg
 ```
 
-**目录为正式目标结构，不需要创建没有实现的空文件夹。** 按依赖方向逐模块实现完整职责。一个模块须满足所有适用的安全、事务与测试契约才能标为完成；未实现模块不以空类占位。
+`contracts/messages.py` 唯一描述 Message/ContentPart，`contracts/models.py` 唯一描述 ModelRequest/ModelResponse/ModelEvent，`contracts/provider_state.py` 唯一描述原生状态引用。`models/adapters/` 是独立协议适配器实现，不另设不同来源的并行 Message 类型。
 
 ### 20.2 防止依赖循环的规则
 
 1. `contracts` 不导入 SDK/SQLite/HTTP/CLI；`ports` 只引用 `contracts` 和标准库抽象。
-2. `runtime` 不直接导入 `persistence/sqlite`、`models/adapters/openai`、`sandbox/docker`。
-3. `context` 不直接执行工具；从 Ports 接收已有历史、记忆、技能和代码证据。
+2. `runtime` 不直接导入 `persistence/sqlite`、`models/adapters/openai_responses`、`sandbox/docker`。
+3. `context` 不直接执行工具；`ModelViewCompiler` 从已提交事实生成可见 Message[]，Provider 原生格式只在 Adapter 内。
 4. `tools` 通过 `SecurityPolicyPort` 和 `ExecutionStorePort` 进行授权与副作用持久化。
 5. `persistence` 不依赖 `runtime` 具体实现；只保存 contracts 中定义的事件、快照和状态。
 6. `bootstrap` 可以依赖全部具体模块进行组合，是唯一被允许知道各种实现类的装配入口。
@@ -2686,30 +2272,28 @@ trailcore/
 
 ---
 
-## 21. 模块开发顺序与阶段验收
+## 21. 模块依赖与逐模块验收
 
-> 阶段顺序代表可以公开验收的能力递进，不表示所有基础接口只能在该阶段才被设计。尤其是权限和副作用意图必须在首个写工具出现之前建立。
+正式实现按**依赖关系与契约**逐模块交付，不采用临时简化版覆盖正式功能。先冻结跨模块数据契约，再逐一实现并完成对应契约测试；任何未实现能力都明确为未接入，而不是让不安全实现代替。
 
-| 阶段 | 开发重点 | 阶段可观察成果 | 必须通过的验收 |
-|---|---|---|---|
-| **1** | Contracts、Ports、Provider Adapter、ModelGateway、基础 CLI | `trailcore` 可单轮/多轮对话，Fake 与真实 Provider 可替换 | Message/ToolCall 序列化和原生映射契约通过 |
-| **2** | SQLite UoW、Session/Run、RunEvent、Outbox、JSONL Reader/Writer、Blob | 会话与模型历史可退出重启继续；双存储可修复 | COMMIT 后崩溃、半行 JSONL、重复投影故障注入通过 |
-| **3** | ToolRegistry/Validator、Policy/Approval、Mode 限制、FakeSandbox、ToolExecution 意图账本最小集 | 只读/托管写工具在可靠意图记录后可执行 | 不存在未授权或未持久化意图的外部写入；审批绑定参数 |
-| **4** | AgentRuntime、Context、StateMachine、RunCheckpoint、RecoveryCoordinator、Ledger/Reconciler | 有界 Agent Loop、工具结果回传、异常中断后安全恢复或暂停 | UNKNOWN 不盲重试；模型不完整 ToolCall 不执行；进程 kill 恢复通过 |
-| **5** | Workspace、FileTools、BashSandbox、ChangeSet/Snapshot、Verification | 能修复代码、跑测试、报告 Diff/测试结果 | 文件 hash 冲突、工作区回退、Bash 不承诺全量回退 |
-| **6** | Commands、Instructions、Skills、Hooks、Memory v1、Context compact | 可配置项目规则、使用 Skill、记忆和受控 Hook | Hook 不能越权，Memory 可更正，摘要恢复来源可追溯 |
-| **7** | MCP、Attachments、Planning、Subagents、Code Intelligence | 外部工具接入和多任务编排 | 父子预算/权限隔离，MCP UNKNOWN 效果安全处理 |
-| **8** | TUI/API/Worker、Plugin 分发、Evaluation、远程 Sandbox | 完整交互、离线质量评测、多运行者 | Lease/Fencing/流式重连、兼容迁移、E2E + 回归基准 |
+| 开发对象 | 前置契约 | 完成标准 |
+|---|---|---|
+| `contracts/` | Message/ContentPart、ModelRequest/Response/Event、ToolCall/Result、ProviderStateRef 的唯一字段和版本 | 合法组合、严格校验、往返序列化和多协议样本契约 |
+| `ports/` | 依赖倒置、输入输出、错误/取消语义 | Fake 与实现可替换，不循环导入 |
+| `models/adapters/` | `adapter_id`、能力、消息/工具转换、ProviderState | Responses/Anthropic/Chat/Gemini 所支持场景均有黄金样本和流式一致性测试 |
+| `context/` / `sessions/` | SQLite 事实→ContextSnapshot→ModelViewCompiler | 工具配对、来源、跨模型切换与压缩不丢失必要历史 |
+| `persistence/` / `recovery/` | SQLite UoW、ProviderState ACL、Outbox、Checkpoint、Ledger | 真实崩溃测试、不确定副作用不盲重试 |
+| `tools/` / `security/` / `sandbox/` / `workspace/` | Registry/Schema/Policy/Approval/执行意图 | 任何真实副作用执行前完成授权与持久意图 |
+| `runtime/` / `app/` / `interfaces/` | ModelGatewayPort + ToolExecutorPort + 状态机 | 正确处理模型终态、工具循环、预算、取消、恢复与 CLI |
+| 其他扩展 | Skills/MCP/Memory/Plugins/Verification 对应 Port | 不绕开 Policy/账本，支持失败与授权路径 |
 
-### 21.1 单个模块必需产物
+### 21.1 每个模块交付物
 
-每个模块必须提供：**1. 规范契约**（Protocol、数据字段和状态转移）；**2. 可替换适配器**（默认、Fake）；**3. 规范伪代码**（流程、前置条件与失败分支）；**4. 可执行契约测试**；**5. 更新后的跨章接口与架构图**。允许在单机开发时延迟远程 Sandbox、插件市场和完整 RAG，但不允许延迟“权限门禁先于写入”和“有副作用操作先有持久意图”。
+必须包括：唯一规范契约、公开 Port、完整实现、Fake/测试适配器、伪代码与错误分支、单元/契约/集成测试；涉及实际副作用的模块还需进程中断和安全恢复测试。契约未达到之前不宣称完成。
 
-### 21.2 模块实现完成的定义
+### 21.2 完成的定义
 
-一个功能只有在正常路径、异常路径、崩溃中断路径均满足定义的保证，才称为完成。例如“已实现 Checkpoint”至少意味着恢复器能够读取快照、重放事实、处理未知执行状态并拒绝不安全重试；仅实现 `save/load` 不构成完成。`pytest`/lint 没有真实执行则不能将 VerificationReport 设为 PASSED。
-
----
+函数或目录存在不等于完成。例如 Model Adapter 必须通过混合文本与工具调用、工具结果、不同顺序的并行调用、非完整 SSE、非可移植推理和能力不支持测试。`ToolExecutor` 必须实现授权、意图记录和 UNKNOWN 判定。
 
 ## 22. 测试矩阵、故障场景与完成度清单
 
@@ -2718,22 +2302,23 @@ trailcore/
 
 ### 22.1 模型与消息协议测试
 
-| 测试项 | 典型断言 |
+| 测试项 | 必须断言 |
 |---|---|
-| Role 往返 | user/system/assistant/tool 在不同 Provider 翻译后语义一致 |
-| 工具参数 | 错误 JSON / 额外字段 / 缺字段不会进入执行器 |
-| 多工具调用 | 每个 `call_id` 对应正确结果，返回顺序不造成错配 |
-| 流式增量 | 分片顺序、索引、内容块和 JSON 聚合正确 |
-| 非最终结束 | length/filtered/unknown 不误判为 final |
-| 原生状态 | Provider 状态句柄原样存储，同厂商续接，跨厂商显式降级 |
-| 多模态 | 图片和附件不会静默丢失；Blob 权限校验有效 |
-| 用量与限额 | token 统计及预算停止在恰当位置 |
-| 多模型切换 | `task → router → config resolver → adapter` 选择符合 capabilities，跨厂商状态明确降级 |
-| Provider Profile Schema | 不同厂商字段由对应 Schema 校验，未知字段与非法适配器组合被拒绝 |
-| Profile / Model 分离 | 多个 Profile 可以复用同一个 Adapter；同一 Profile 可绑定多个逻辑模型 |
-| Profile 热更新 | revision 更新和并发切换不影响已发出的请求快照 |
-| Secret 轮换与脱敏 | 测试连接、异常、事件及代理响应不泄露凭据；吊销后新请求被阻止 |
-| 配置作用域与 Endpoint | 未授权项目配置不能改变密钥/安全策略或访问受限网络地址 |
+| 文本 + 工具混合块 | 单一 assistant 消息的 TextPart/ToolCallPart 顺序与调用 ID 不丢失 |
+| 多原生输出项 | Responses 多 output item、Anthropic 多 block 和 Gemini 多 part 可保留有序逻辑消息 |
+| 多工具调用 | 相同工具名的不同 `call_id` 不混淆；并行到达乱序结果仍正确配对 |
+| 纯文本 / 拒绝 / 非最终结束 | finish_reason、response_status 与 UI 文本分开，不能误派发工具 |
+| 流式原子性 | 任意文本/JSON 分片均可聚合；不完整工具/异常终止绝不执行 |
+| ProviderState 同源续接 | 合法 provider+adapter+model+revision 且授权范围内才能加载受保护状态 |
+| 跨 Provider 切换 | 文本、工具调用与已确认结果可重构，旧 thinking/签名不被发给新 Provider |
+| 不可表示能力 | 目标模型缺工具/图片/格式能力时显式拒绝或经声明的降级，不能默默丢内容 |
+| 工具结果多模态 | 文本/图片/文件引用在结果消息中不丢失，权限和 Blob ACL 有效 |
+| 权威工具意图 | 模型工具调用只由 ContentPart 派生，重复提交不会重复执行 |
+| 模型输入视图 | Event/审批/UI 日志不被强行转换为用户消息，`untrusted` 来源不得升级系统权限 |
+| Profile/Protocol 分离 | 同一 Provider 可支持多 adapter；同协议可用于不同供应商，按显式配置选而非模型名 |
+| 配置快照与 Secret | 旧请求快照不受 Profile 热更新影响；撤销凭据后新请求被阻止 |
+| 流式与非流式等价 | 同一官方样本归一化得到等价的工具调用/完成语义/usage |
+| 原生内置工具 | Provider 托管工具不误入本地 ToolExecutor；MCP/本地工具仍受 Policy 约束 |
 
 ### 22.2 工具与沙箱测试
 
@@ -2893,43 +2478,17 @@ trailcore/
 
 ### 24.3 领域契约
 
-```python
-from dataclasses import dataclass
-from datetime import datetime
-from enum import StrEnum
-from typing import Protocol, Sequence
-
-class MemoryScope(StrEnum):
-    USER = "user"
-    PROJECT = "project"
-    AGENT = "agent"
-
-@dataclass(frozen=True)
-class MemoryRecord:
-    id: str
-    scope: MemoryScope
-    scope_id: str
-    text: str
-    source_refs: tuple[str, ...]
-    revision: int
-    created_at: datetime
-    expires_at: datetime | None = None
-    verified: bool = False
-
-@dataclass(frozen=True)
-class MemoryQuery:
-    text: str
-    allowed_scopes: tuple[tuple[MemoryScope, str], ...]
-    limit: int = 8
-
-class MemoryStorePort(Protocol):
-    async def get(self, record_id: str) -> MemoryRecord | None: ...
-    async def search(self, query: MemoryQuery) -> Sequence[MemoryRecord]: ...
-    async def upsert(self, record: MemoryRecord,
-                     expected_revision: int | None) -> MemoryRecord: ...
-    async def delete(self, record_id: str, expected_revision: int) -> None: ...
+```text
+MemoryScope = USER | PROJECT | AGENT
+MemoryRecord: id, scope, scope_id, text, source_refs[], revision,
+  created_at, expires_at?, verified
+MemoryQuery: text, allowed_scopes[], limit
+MemoryStorePort.GET(record_id) -> MemoryRecord?
+MemoryStorePort.SEARCH(query) -> MemoryRecord[]
+MemoryStorePort.UPSERT(record, expected_revision?) -> MemoryRecord
+MemoryStorePort.DELETE(record_id, expected_revision) -> 删除结果
+规则：基于来源/权限筛选，更新使用原子版本检查。
 ```
-
 `expected_revision` 是乐观并发条件；存储层应实现原子比较更新，避免两个会话同时覆盖同一记忆。`source_refs` 必须能回溯原始文件、任务或显式用户输入。过期条目不应继续注入上下文。
 
 ### 24.4 三条执行流程
@@ -2972,13 +2531,13 @@ V1 使用 SQLite + FTS5（可用时）即可；向量索引不是 Memory 的前�
     └── report-template.md
 ```
 
-```yaml
----
-name: code-review
-description: Review code changes for correctness, security and tests. Use when reviewing patches or pull requests.
----
+```text
+SKILL.md 元数据：
+  name: 受规范约束且与目录匹配的名称
+  description: 何时应使用此 Skill 的简洁描述
+  body: 指令与引用资源说明
+规则：采用 Agent Skills 的 frontmatter 规范；不在规范必填字段中加入私有属性。
 ```
-
 正文放审核步骤、检查清单和何时读取 `references/checklist.md`。脚本目录只是资源，**不因 Skill 被选中就自动获得 Bash 权限**。
 
 ### 25.2 发现和冲突治理
@@ -2996,32 +2555,14 @@ description: Review code changes for correctness, security and tests. Use when r
 
 ### 25.3 接口与增量加载
 
-```python
-from dataclasses import dataclass
-from typing import Protocol
-
-@dataclass(frozen=True)
-class SkillManifest:
-    skill_id: str
-    name: str
-    description: str
-    source: str
-    revision: str
-    entry_path: str
-
-@dataclass(frozen=True)
-class SkillInvocation:
-    skill_id: str
-    session_id: str
-    task_id: str
-    arguments: str = ""
-
-class SkillServicePort(Protocol):
-    async def list_available(self, workspace_id: str) -> list[SkillManifest]: ...
-    async def load(self, skill_id: str) -> str: ...
-    async def resolve(self, task: str, workspace_id: str) -> list[SkillManifest]: ...
+```text
+SkillManifest: skill_id, name, description, source, revision, entry_path
+SkillInvocation: skill_id, session_id, task_id, arguments
+SkillServicePort.LIST_AVAILABLE(workspace_id) -> SkillManifest[]
+SkillServicePort.LOAD(skill_id) -> 已授权 Skill 内容
+SkillServicePort.RESOLVE(task, workspace_id) -> 候选 Skill[]
+规则：先发现元数据，按需加载内容；权限与来源独立校验。
 ```
-
 **加载分两级：** 启动时只把小体积的 name/description 放入 Catalog；执行 `/code-review` 或匹配任务后，Loader 才读取完整 SKILL.md；引用资料仅在被使用时读取。这减少 Context 污染，且可以记录每次真正使用的版本与文件哈希。
 
 ### 25.4 完整调用流程与失败分支
@@ -3047,35 +2588,14 @@ class SkillServicePort(Protocol):
 
 ### 26.2 内部契约与结果协议
 
-```python
-from dataclasses import dataclass
-from enum import StrEnum
-from typing import Any, Protocol
-
-class HookDecision(StrEnum):
-    CONTINUE = "continue"
-    BLOCK = "block"
-    ANNOTATE = "annotate"
-
-@dataclass(frozen=True)
-class HookRequest:
-    event_name: str
-    event_id: str
-    run_id: str
-    scope_id: str
-    payload: dict[str, Any]  # 已进行字段白名单过滤
-
-@dataclass(frozen=True)
-class HookResponse:
-    decision: HookDecision
-    reason: str | None = None
-    annotations: tuple[str, ...] = ()
-    transformed_arguments: dict[str, Any] | None = None  # 仅显式授权的参数修改 Hook 可用
-
-class HookHandlerPort(Protocol):
-    async def handle(self, event: HookRequest) -> HookResponse: ...
+```text
+HookDecision = CONTINUE | BLOCK | ANNOTATE
+HookRequest: event_name, event_id, run_id, scope_id, sanitized_payload
+HookResponse: decision, reason?, annotations[], transformed_arguments?
+HookHandlerPort.HANDLE(event) -> HookResponse
+规则：参数变换仅由显式授权的 Hook 产生；变换后必须重验 Schema 和最终 Policy；
+  BLOCK 不授予权限，CONTINUE 也不能替代可信 ALLOW。
 ```
-
 ### 26.3 必须明确的执行顺序
 
 对 `PreToolUse`，正式流程：规范化 `ToolCall` → Schema 严格校验 → 可信硬策略预检（先拒绝明显禁用的目标）→ HookMatcher 选择 Hook → HookExecutor 按独立权限在受限环境执行并合并阻止结果 → 参数重校验 → `TrustedPolicyEngine` 最终判定/审批 → 持久 PREPARED → ToolExecutor 执行 → 发布 PostToolUse/ToolFailed → Audit。Hook 返回 `CONTINUE` 仅表示 Hook 本身不反对，不等于权限已经通过。
@@ -3142,27 +2662,12 @@ class HookHandlerPort(Protocol):
 
 ### 28.2 命令协议与路由
 
-```python
-from dataclasses import dataclass
-from typing import Any, Protocol
-
-@dataclass(frozen=True)
-class CommandInvocation:
-    name: str
-    argv: tuple[str, ...]
-    session_id: str | None
-    user_id: str
-
-@dataclass(frozen=True)
-class CommandResult:
-    ok: bool
-    message: str
-    data: dict[str, Any] | None = None
-
-class CommandHandlerPort(Protocol):
-    async def invoke(self, call: CommandInvocation) -> CommandResult: ...
+```text
+CommandInvocation: name, argv[], session_id?, user_id
+CommandResult: ok, message, data?
+CommandHandlerPort.INVOKE(invocation) -> CommandResult
+规则：命令由确定性解析/分发，不由模型猜测配置变更。
 ```
-
 输入第一步区分命令和普通用户消息；`/model use profile-id` 经过 ProfileManager，`/skills list` 查询 SkillRegistry，`/memory remove ID` 由 MemoryService 执行。`/skill-name` 是 CommandRegistry 认可的 Skill 快捷入口，不能覆盖保留系统命令；识别失败时提供诊断与可用命令，不默默执行模型请求。
 
 ### 28.3 工程约束
@@ -3208,20 +2713,11 @@ class CommandHandlerPort(Protocol):
 
 附件来自用户上传或 API 文件引用，需先建立可追溯的对象存储记录；Workspace 文件是 Agent 可读写的项目目录内容，具有独立的版本、路径和权限。模型供应商 File ID 只是某个 Provider 的远端句柄，不能作为 Trailcore 内部唯一文件 ID。
 
-```python
-from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class AttachmentRef:
-    attachment_id: str
-    owner_scope: str
-    name: str
-    mime_type: str
-    size_bytes: int
-    sha256: str
-    storage_ref: str
+```text
+AttachmentRef: attachment_id, owner_scope, name, mime_type,
+  size_bytes, sha256, storage_ref
+规则：与 Workspace 文件、Provider 远端文件 ID 分离；内容由受控 Blob 引用。
 ```
-
 ### 30.2 实际调用流程
 
 上传 → 文件尺寸/MIME/扩展名与恶意内容检查 → BlobStore 保存不可变内容与 ACL → 生成 `AttachmentRef` → `UserMessage` 携带 `FileContent` → `AttachmentResolver` 根据模型的文件/视觉能力选择原生上传、受控文本提取或用户明确接受的转换路径 → ModelAdapter 发起请求。若模型不支持附件类型，应返回明确的能力错误；不能静默跳过图像、代码文件或 PDF 页面。
@@ -3279,25 +2775,11 @@ class AttachmentRef:
 
 ### 32.2 验证协议
 
-```python
-from dataclasses import dataclass
-from enum import StrEnum
-
-class VerificationStatus(StrEnum):
-    PASSED = "passed"
-    FAILED = "failed"
-    NOT_RUN = "not_run"
-    INCONCLUSIVE = "inconclusive"
-
-@dataclass(frozen=True)
-class VerificationReport:
-    change_set_id: str
-    status: VerificationStatus
-    checks: tuple[str, ...]
-    evidence_refs: tuple[str, ...]
-    summary: str
+```text
+VerificationStatus = PASSED | FAILED | NOT_RUN | INCONCLUSIVE
+VerificationReport: change_set_id, status, checks[], evidence_refs[], summary
+规则：没有已确认测试/诊断证据时，不得报告 PASSED。
 ```
-
 ### 32.3 执行过程
 
 Agent 生成 FileChangeSet → VerificationPlanner 根据文件、项目规则、用户目标选择测试/Lint/类型检查 → 经过 Policy 并在 Sandbox 执行 → Collector 保存退出码、超时状态、工具输出及诊断 → Evaluator 生成 Report → Runtime 决定修复、向用户解释失败或结束。`NOT_RUN` 与 `PASSED` 严格区分；不能因为模型总结“应该没问题”就认为测试通过。
@@ -3319,20 +2801,16 @@ Skill 是任务指令包；MCP 是外部工具/资源通信协议；Plugin 则�
 
 ### 33.2 清单与依赖
 
-Trailcore 可以定义自己的 `trailcore-plugin.toml`：
+Trailcore 自定义 Plugin 清单需要覆盖以下字段与步骤：
 
-```toml
-[plugin]
-id = "example.code-review"
-version = "0.1.0"
-trailcore_compat = ">=0.1,<1.0"
-
-[entrypoints]
-skills = ["skills/code-review"]
-hooks = "hooks.toml"
+```text
+PluginManifest:
+  plugin_id, version, trailcore_compat, entrypoints(Skills, Hooks, MCP, Tools),
+  required_permissions, dependency_refs, source_hash
+安装流程：解析清单 → 验证来源/兼容性/依赖 → 用户授权 → 安装/注册 → 锁定版本
+规则：这是 Trailcore 的扩展契约，不是 Agent Skills 的规范格式。
 ```
-
-该格式是 **Trailcore 自定义格式示例**，并非 Agent Skills 官方规范。安装流程：解析清单 → 校验来源/兼容性/内容哈希 → 展示所需权限 → 用户确认 → 原子安装到插件目录 → 注册扩展贡献 → 记录锁定版本。禁用后要撤销其注册的工具/Hook/Skill，并确保在途 Run 使用固定的扩展快照。
+PluginManifest 属于 **Trailcore 自定义扩展规范**，不等于 Agent Skills 官方格式。安装流程：解析清单 → 校验来源/兼容性/内容哈希 → 展示所需权限 → 用户确认 → 原子安装到插件目录 → 注册扩展贡献 → 记录锁定版本。禁用后要撤销其注册的工具/Hook/Skill，并确保在途 Run 使用固定的扩展快照。
 
 V1 可只提供 `PluginManifest` 和 `PluginRegistryPort`，安装/远端仓库与自动更新留到后期；默认禁止自动执行安装脚本。测试覆盖：版本冲突、目录穿越、重复注册、签名/哈希不匹配、卸载后事件仍引用插件、插件 Hook 绕过权限。
 
@@ -3436,10 +2914,13 @@ FUNCTION build_trailcore_app(settings):
     hooks = HookDispatcher(separately_authorized_hook_handlers(), policy)
     tool_executor = ToolExecutor(tool_registry, policy, approval, hooks,
                                  stores, sandbox, workspace)
+    adapter_registry = AdapterRegistry(registered_api_protocols())
+    provider_state_store = ProviderStateStore(stores, blob_store)
     model_gateway = ModelGateway(ProfileManager(settings.profiles),
-                                 ProviderRouter(), provider_adapters())
+                                 ProviderRouter(), adapter_registry, provider_state_store)
+    model_view = ModelViewCompiler(contracts, model_capability_checks())
     context = ContextBuilder(stores.history, Instructions(), Skills(), Memory(),
-                             CodeEvidence(), TokenBudgeter())
+                             CodeEvidence(), TokenBudgeter(), model_view)
     recovery = RecoveryCoordinator(stores, workspace, sandbox, policy)
     runtime = AgentRunner(model_gateway, context, tool_executor, recovery,
                           stores, EventPublisher(stores), Budget(), Cancellation())
@@ -3462,6 +2943,18 @@ FUNCTION build_trailcore_app(settings):
 ---
 
 ## 37. 协议与实现参考
+
+**源码参考与借鉴边界（2026-11-04 访问）：**
+
+- [Pi · LLM API / 多 Provider / handoff](https://github.com/earendil-works/pi/blob/main/packages/ai/README.md) — Provider 和 API 协议分离、跨模型切换规则。
+- [Pi · 公共消息与 Model 类型](https://github.com/earendil-works/pi/blob/main/packages/ai/src/types.ts) — 有序 text/thinking/tool_call 和统一 ModelEvent。
+- [Pi · Agent 消息转换与 Loop](https://github.com/earendil-works/pi/blob/main/packages/agent/README.md) — AgentMessage 与模型可见 Message 的边界、工具事件。
+- [Goose · Provider Types 契约](https://github.com/aaif-goose/goose/blob/main/crates/goose-provider-types/src/base.rs) — Provider trait、MessageStream 与能力元数据。
+- [Goose · Provider 实现层](https://github.com/aaif-goose/goose/blob/main/crates/goose-providers/README.md) — Provider 契约、具体实现和声明式供应商配置分离。
+- [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses) / [Anthropic Messages](https://docs.anthropic.com/en/api/messages) — 模型原生消息、工具和状态续接。
+- [Google Gemini Function Calling](https://ai.google.dev/gemini-api/docs/function-calling) — Gemini 原生 functionCall/functionResponse。
+
+原项目的内部类型和目录布局仅作分层参考，Trailcore 的公共消息类型、持久化事实和安全执行仍以本文唯一契约为准。
 
 - [Agent Skills Specification](https://agentskills.io/specification) — SKILL.md 的结构与元数据规则。
 - [Claude Code Skills](https://code.claude.com/docs/en/skills) — Skill 发现、加载与用户显式调用的产品参考；不要求复制私有实现。
