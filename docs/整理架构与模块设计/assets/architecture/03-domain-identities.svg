@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="full" height="960" version="1.1" viewBox="0 0 1530 960" width="1530">
+  <defs>
+    <marker id="arrow_blue" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow_teal" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow_amber" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#BC6907"/>
+    </marker>
+    <marker id="arrow_violet" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#6941C6"/>
+    </marker>
+    <marker id="arrow_red" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#B42318"/>
+    </marker>
+    <marker id="arrow_slate" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#27394C"/>
+    </marker>
+  </defs>
+  <rect fill="#F7F9FC" height="960" width="1530" x="0" y="0"/>
+  <rect fill="#2563EB" height="9" width="1530" x="0" y="0"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="700" letter-spacing="2px" text-anchor="start" x="56" y="55">03  /  DATA IDENTITY</text>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="39" font-weight="700" text-anchor="start" x="56" y="104">Session、Run、Turn 与执行记录</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="56" y="145">会话持续存在；每次新用户目标创建新 Run；恢复同一个 Run 不更换 run_id。</text>
+  <line stroke="#C9D4E2" stroke-width="1.5" x1="56" x2="1474" y1="168" y2="168"/>
+  <line stroke="#C9D4E2" stroke-width="1" x1="56" x2="1474" y1="910" y2="910"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" letter-spacing="1px" text-anchor="start" x="56" y="940">TRAILCORE  /  SYSTEM DESIGN</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="end" x="1474" y="940">逻辑实体关系，非完整 SQL 外键 ER 图</text>
+  <rect fill="#FFFFFF" height="94" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="496" x="520" y="212"/>
+  <rect fill="#2563EB" height="94" rx="3" ry="3" width="7" x="520" y="212"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="700" text-anchor="start" x="543" y="246">Session  ·  session_001</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="543" y="274">跨多次用户目标的会话空间</text>
+  <rect fill="#FFFFFF" height="91" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="383" x="90" y="374"/>
+  <rect fill="#0F766E" height="91" rx="3" ry="3" width="7" x="90" y="374"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="700" text-anchor="start" x="113" y="408">Run  ·  run_001</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="113" y="436">目标 A：分析项目</text>
+  <rect fill="#FFFFFF" height="91" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="383" x="573" y="374"/>
+  <rect fill="#0F766E" height="91" rx="3" ry="3" width="7" x="573" y="374"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="700" text-anchor="start" x="596" y="408">Run  ·  run_002</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="596" y="436">目标 B：修复 Bug</text>
+  <rect fill="#FFFFFF" height="91" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="383" x="1050" y="374"/>
+  <rect fill="#0F766E" height="91" rx="3" ry="3" width="7" x="1050" y="374"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="700" text-anchor="start" x="1073" y="408">Run  ·  run_003</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1073" y="436">目标 C：测试验证</text>
+  <path d="M 768,306 L 768,338 L 282,338 L 282,374" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 768,306 L 768,338 L 765,338 L 765,374" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 768,306 L 768,338 L 1242,338 L 1242,374" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="80" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="380" x="577" y="544"/>
+  <rect fill="#6941C6" height="80" rx="3" ry="3" width="7" x="577" y="544"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="600" y="578">Turn  ·  turn_004</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="600" y="606">一次完整模型请求与响应</text>
+  <path d="M 765,465 L 765,544" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="94" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="370" x="263" y="707"/>
+  <rect fill="#BC6907" height="94" rx="3" ry="3" width="7" x="263" y="707"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="286" y="741">ToolCall  ·  call_008</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="286" y="769">结构化工具操作意图</text>
+  <rect fill="#FFFFFF" height="94" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="500" x="691" y="707"/>
+  <rect fill="#BC6907" height="94" rx="3" ry="3" width="7" x="691" y="707"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="714" y="741">ExecutionRecord  ·  exec_008</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="714" y="769">一次逻辑工具执行；可对应多个 Attempt</text>
+  <path d="M 765,624 L 765,659 L 448,659 L 448,707" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 633,754 L 691,754" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="57" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="499" x="692" y="824"/>
+  <rect fill="#BC6907" height="57" rx="3" ry="3" width="7" x="692" y="824"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="715" y="858">Attempt  ·  attempt_001 / _002</text>
+  <path d="M 941,801 L 941,824" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#EEF2F7" height="148" rx="17" ry="17" stroke="none" stroke-width="0" width="362" x="1070" y="517"/>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="1089" y="548">会话事实侧</text>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="600" text-anchor="start" x="1100" y="570">Message  → event_id</text>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="600" text-anchor="start" x="1100" y="603">RunEvent  → run_seq</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="400" text-anchor="start" x="1100" y="634">PersistedEvent → session_seq</text>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="600" text-anchor="start" x="86" y="897">ToolResult 通过 (run_id, call_id) 回指 ToolCall；恢复 run_002 时不另建 run_004</text>
+</svg>

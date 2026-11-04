@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="full" height="1050" version="1.1" viewBox="0 0 1690 1050" width="1690">
+  <defs>
+    <marker id="arrow_blue" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow_teal" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow_amber" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#BC6907"/>
+    </marker>
+    <marker id="arrow_violet" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#6941C6"/>
+    </marker>
+    <marker id="arrow_red" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#B42318"/>
+    </marker>
+    <marker id="arrow_slate" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#27394C"/>
+    </marker>
+  </defs>
+  <rect fill="#F7F9FC" height="1050" width="1690" x="0" y="0"/>
+  <rect fill="#2563EB" height="9" width="1690" x="0" y="0"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="700" letter-spacing="2px" text-anchor="start" x="56" y="55">06  /  PERSISTENCE TOPOLOGY</text>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="39" font-weight="700" text-anchor="start" x="56" y="104">权威事件、Outbox 和 JSONL 的一致性边界</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="56" y="145">SQLite 事务先提交事实；JSONL 只能镜像已提交事件；大型内容通过 Blob 引用。</text>
+  <line stroke="#C9D4E2" stroke-width="1.5" x1="56" x2="1634" y1="168" y2="168"/>
+  <line stroke="#C9D4E2" stroke-width="1" x1="56" x2="1634" y1="1000" y2="1000"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" letter-spacing="1px" text-anchor="start" x="56" y="1030">TRAILCORE  /  SYSTEM DESIGN</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="end" x="1634" y="1030">紫色 = 已确认事实    蓝色 = 日志投影    青色 = 内容引用</text>
+  <rect fill="#EEF2F7" height="122" rx="17" ry="17" stroke="none" stroke-width="0" width="1580" x="55" y="207"/>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="74" y="238">事件生产者</text>
+  <rect fill="#FFFFFF" height="61" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="408" x="120" y="248"/>
+  <rect fill="#27394C" height="61" rx="3" ry="3" width="7" x="120" y="248"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="143" y="282">ApplicationService / Runtime</text>
+  <rect fill="#FFFFFF" height="61" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="408" x="627" y="248"/>
+  <rect fill="#27394C" height="61" rx="3" ry="3" width="7" x="627" y="248"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="650" y="282">ToolExecutor / Recovery</text>
+  <rect fill="#FFFFFF" height="61" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="408" x="1136" y="248"/>
+  <rect fill="#27394C" height="61" rx="3" ry="3" width="7" x="1136" y="248"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="1159" y="282">Verification / App Commands</text>
+  <path d="M 324,309 L 324,343 L 844,343 L 844,384" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 831,309 L 831,384" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 1340,309 L 1340,343 L 844,343" fill="none" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#F2ECFF" height="322" rx="17" ry="17" stroke="none" stroke-width="0" width="1577" x="56" y="363"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="75" y="394">权威数据库：短事务内的原子写入</text>
+  <rect fill="#FFFFFF" height="83" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="718" x="483" y="402"/>
+  <rect fill="#6941C6" height="83" rx="3" ry="3" width="7" x="483" y="402"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="700" text-anchor="start" x="506" y="436">PersistenceUnitOfWork</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="506" y="464">BEGIN IMMEDIATE  →  validate version / fence  →  COMMIT</text>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="286" x="89" y="530"/>
+  <rect fill="#6941C6" height="96" rx="3" ry="3" width="7" x="89" y="530"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="112" y="564">run_events</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="112" y="592">事实流与 run_seq</text>
+  <path d="M 844,485 L 844,504 L 232,504 L 232,530" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="286" x="399" y="530"/>
+  <rect fill="#6941C6" height="96" rx="3" ry="3" width="7" x="399" y="530"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="422" y="564">messages + runs</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="422" y="592">会话历史与当前状态</text>
+  <path d="M 844,485 L 844,504 L 542,504 L 542,530" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="286" x="709" y="530"/>
+  <rect fill="#6941C6" height="96" rx="3" ry="3" width="7" x="709" y="530"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="732" y="564">tool_executions</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="732" y="592">副作用意图与执行结果</text>
+  <path d="M 844,485 L 844,504 L 852,504 L 852,530" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="286" x="1019" y="530"/>
+  <rect fill="#6941C6" height="96" rx="3" ry="3" width="7" x="1019" y="530"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="1042" y="564">checkpoints</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="1042" y="592">安全恢复的控制快照</text>
+  <path d="M 844,485 L 844,504 L 1162,504 L 1162,530" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="286" x="1329" y="530"/>
+  <rect fill="#6941C6" height="96" rx="3" ry="3" width="7" x="1329" y="530"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="1352" y="564">jsonl_outbox</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="1352" y="592">待投影事件队列</text>
+  <path d="M 844,485 L 844,504 L 1472,504 L 1472,530" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="600" text-anchor="start" x="72" y="656">COMMIT 成功之后，事件才可用于下一轮推理、正式发布或恢复。</text>
+  <rect fill="#EAF1FF" height="227" rx="17" ry="17" stroke="none" stroke-width="0" width="1577" x="56" y="712"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="75" y="743">配套通道：发布 / 日志投影 / 不可变内容</text>
+  <rect fill="#FFFFFF" height="108" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="410" x="87" y="773"/>
+  <rect fill="#2563EB" height="108" rx="3" ry="3" width="7" x="87" y="773"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="110" y="807">Committed Event Publisher</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="110" y="835">EventBus / CLI / API</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="110" y="860">可用事件 cursor 追赶</text>
+  <rect fill="#FFFFFF" height="108" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="412" x="642" y="773"/>
+  <rect fill="#2563EB" height="108" rx="3" ry="3" width="7" x="642" y="773"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="665" y="807">JSONL Projector</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="665" y="835">校验尾部 / event_id 去重</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="665" y="860">append + flush / fsync</text>
+  <rect fill="#FFFFFF" height="108" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="365" x="1200" y="773"/>
+  <rect fill="#0F766E" height="108" rx="3" ry="3" width="7" x="1200" y="773"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="1223" y="807">BlobStore</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="1223" y="835">长 stdout / 附件</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="1223" y="860">内容先落盘，DB 再引用</text>
+  <path d="M 230,685 L 230,773" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 835,685 L 835,773" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 1382,712 L 1382,685" fill="none" opacity="1" stroke="#0F766E" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="600" text-anchor="start" x="649" y="912">JSONL 可从 SQLite 重建；不能反向覆盖已提交数据库事实。</text>
+</svg>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="full" height="1040" version="1.1" viewBox="0 0 1650 1040" width="1650">
+  <defs>
+    <marker id="arrow_blue" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow_teal" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow_amber" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#BC6907"/>
+    </marker>
+    <marker id="arrow_violet" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#6941C6"/>
+    </marker>
+    <marker id="arrow_red" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#B42318"/>
+    </marker>
+    <marker id="arrow_slate" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#27394C"/>
+    </marker>
+  </defs>
+  <rect fill="#F7F9FC" height="1040" width="1650" x="0" y="0"/>
+  <rect fill="#2563EB" height="9" width="1650" x="0" y="0"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="700" letter-spacing="2px" text-anchor="start" x="56" y="55">07  /  RECOVERY DECISION</text>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="39" font-weight="700" text-anchor="start" x="56" y="104">崩溃恢复：只重放状态，不重放未知副作用</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="56" y="145">Checkpoint + committed RunEvent + ExecutionLedger + 外部对账，四者共同决定是否安全继续。</text>
+  <line stroke="#C9D4E2" stroke-width="1.5" x1="56" x2="1594" y1="168" y2="168"/>
+  <line stroke="#C9D4E2" stroke-width="1" x1="56" x2="1594" y1="990" y2="990"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" letter-spacing="1px" text-anchor="start" x="56" y="1020">TRAILCORE  /  SYSTEM DESIGN</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="end" x="1594" y="1020">UNKNOWN 必须显式进入待对账状态</text>
+  <rect fill="#FFFFFF" height="73" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="603" x="526" y="209"/>
+  <rect fill="#2563EB" height="73" rx="3" ry="3" width="7" x="526" y="209"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="700" text-anchor="start" x="549" y="243">resume(run_id) / Worker 接管</text>
+  <path d="M 827,282 L 827,308" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="83" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="603" x="526" y="308"/>
+  <rect fill="#2563EB" height="83" rx="3" ry="3" width="7" x="526" y="308"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="549" y="342">获取 RunLease + fencing token</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="549" y="370">只允许有效执行者提交状态</text>
+  <path d="M 827,391 L 827,417" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="83" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="603" x="526" y="417"/>
+  <rect fill="#6941C6" height="83" rx="3" ry="3" width="7" x="526" y="417"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="549" y="451">校验 SQLite + 最新有效 Checkpoint</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="549" y="479">从 source_run_seq 后纯函数重放事件</text>
+  <path d="M 827,500 L 827,528" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="83" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="603" x="526" y="528"/>
+  <rect fill="#BC6907" height="83" rx="3" ry="3" width="7" x="526" y="528"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="549" y="562">对账未确认的 ExecutionRecord</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="549" y="590">核实 Sandbox / 进程 / 文件 hash / 远端效果</text>
+  <path d="M 827,611 L 827,644" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFF3DB" height="101" rx="15" ry="15" stroke="#BC6907" stroke-width="2" width="393" x="631" y="644"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="middle" x="827" y="686">外部实际效果是否可证明？</text>
+  <text fill="#BC6907" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="middle" x="827" y="716">不可用日志缺失推断工具未执行</text>
+  <path d="M 631,695 L 294,695 L 294,785" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="65" x="409.5" y="648"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="442" y="666">已完成</text>
+  <path d="M 827,745 L 827,785" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="185" x="964.5" y="745"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="1057" y="763">确定未执行 + 可安全重试</text>
+  <path d="M 1024,695 L 1360,695 L 1360,785" fill="none" marker-end="url(#arrow_red)" opacity="1" stroke="#B42318" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="68" x="1180.0" y="650"/>
+  <text fill="#B42318" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="1214" y="668">效果未知</text>
+  <rect fill="#FFFFFF" height="94" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="414" x="88" y="785"/>
+  <rect fill="#0F766E" height="94" rx="3" ry="3" width="7" x="88" y="785"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="111" y="819">确认完成 / 复用结果</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="111" y="847">持久补记可验证的结果</text>
+  <rect fill="#FFFFFF" height="94" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="398" x="628" y="785"/>
+  <rect fill="#0F766E" height="94" rx="3" ry="3" width="7" x="628" y="785"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="651" y="819">创建新 Attempt</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="651" y="847">重查授权、版本及重试条件</text>
+  <rect fill="#FFFFFF" height="94" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="422" x="1140" y="785"/>
+  <rect fill="#B42318" height="94" rx="3" ry="3" width="7" x="1140" y="785"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="1163" y="819">UNKNOWN → PAUSE</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="1163" y="847">等待对账，不自动再次执行</text>
+  <path d="M 293,879 L 293,918 L 827,918" fill="none" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 827,879 L 827,918" fill="none" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="58" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="335" x="670" y="927"/>
+  <rect fill="#2563EB" height="58" rx="3" ry="3" width="7" x="670" y="927"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="700" text-anchor="start" x="693" y="961">Context 重建 → Runner 安全继续</text>
+  <path d="M 827,918 L 827,927" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+</svg>

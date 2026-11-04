@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="full" height="860" version="1.1" viewBox="0 0 1690 860" width="1690">
+  <defs>
+    <marker id="arrow_blue" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow_teal" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow_amber" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#BC6907"/>
+    </marker>
+    <marker id="arrow_violet" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#6941C6"/>
+    </marker>
+    <marker id="arrow_red" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#B42318"/>
+    </marker>
+    <marker id="arrow_slate" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#27394C"/>
+    </marker>
+  </defs>
+  <rect fill="#F7F9FC" height="860" width="1690" x="0" y="0"/>
+  <rect fill="#2563EB" height="9" width="1690" x="0" y="0"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="700" letter-spacing="2px" text-anchor="start" x="56" y="55">08  /  EXTENSION POINTS</text>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="39" font-weight="700" text-anchor="start" x="56" y="104">扩展能力的接入点（非必经链路）</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="56" y="145">Skills、Hooks、Memory、MCP、Planning、Subagents 不绕开 Runtime、Policy 和已提交事实。</text>
+  <line stroke="#C9D4E2" stroke-width="1.5" x1="56" x2="1634" y1="168" y2="168"/>
+  <line stroke="#C9D4E2" stroke-width="1" x1="56" x2="1634" y1="810" y2="810"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" letter-spacing="1px" text-anchor="start" x="56" y="840">TRAILCORE  /  SYSTEM DESIGN</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="end" x="1634" y="840">实线 = 主闭环；虚线 = 受控的可选能力</text>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="300" x="80" y="288"/>
+  <rect fill="#2563EB" height="96" rx="3" ry="3" width="7" x="80" y="288"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="103" y="322">入口 / 命令</text>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="300" x="443" y="288"/>
+  <rect fill="#2563EB" height="96" rx="3" ry="3" width="7" x="443" y="288"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="466" y="322">上下文构建</text>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="300" x="803" y="288"/>
+  <rect fill="#2563EB" height="96" rx="3" ry="3" width="7" x="803" y="288"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="826" y="322">工具门禁</text>
+  <rect fill="#FFFFFF" height="96" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="300" x="1163" y="288"/>
+  <rect fill="#2563EB" height="96" rx="3" ry="3" width="7" x="1163" y="288"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="1186" y="322">执行与验证</text>
+  <path d="M 380,336 L 443,336" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 743,336 L 806,336" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 1103,336 L 1166,336" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="116" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="290" x="45" y="470"/>
+  <rect fill="#6941C6" height="116" rx="3" ry="3" width="7" x="45" y="470"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="68" y="504">Commands / Modes</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="68" y="532">确定性路由与权限上限</text>
+  <path d="M 230,470 L 230,384" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="116" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="362" x="371" y="470"/>
+  <rect fill="#0F766E" height="116" rx="3" ry="3" width="7" x="371" y="470"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="394" y="504">Instructions / Skills / Memory</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="394" y="532">候选上下文，标记来源与信任</text>
+  <path d="M 593,470 L 593,384" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="116" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="353" x="766" y="470"/>
+  <rect fill="#BC6907" height="116" rx="3" ry="3" width="7" x="766" y="470"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="789" y="504">Hooks / Policy / Approval</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="789" y="532">受控扩展，最终授权不能放宽</text>
+  <path d="M 969,470 L 969,384" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="116" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="420" x="1153" y="470"/>
+  <rect fill="#0F766E" height="116" rx="3" ry="3" width="7" x="1153" y="470"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="1176" y="504">MCP / Sandbox / Workspace</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="1176" y="532">统一 Handler / 变更证据</text>
+  <path d="M 1314,470 L 1314,384" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="91" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="400" x="370" y="666"/>
+  <rect fill="#6941C6" height="91" rx="3" ry="3" width="7" x="370" y="666"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="393" y="700">Planning / Subagents</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="393" y="728">父子 Run、预算与权限隔离</text>
+  <rect fill="#FFFFFF" height="91" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="400" x="834" y="666"/>
+  <rect fill="#0F766E" height="91" rx="3" ry="3" width="7" x="834" y="666"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="857" y="700">Verification / Events</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="857" y="728">已确认事实驱动验收与 UI</text>
+  <path d="M 571,666 L 571,618 L 593,618 L 593,586" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 1033,666 L 1033,618 L 1314,618 L 1314,586" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="80" y="812">Plugin System 主要在 Bootstrap / Registry 阶段声明与注册能力；Evaluation 独立于单次 Run 主路径。</text>
+</svg>

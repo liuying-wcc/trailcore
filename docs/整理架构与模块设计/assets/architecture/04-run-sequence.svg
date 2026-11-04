@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="full" height="1260" version="1.1" viewBox="0 0 1850 1260" width="1850">
+  <defs>
+    <marker id="arrow_blue" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow_teal" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow_amber" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#BC6907"/>
+    </marker>
+    <marker id="arrow_violet" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#6941C6"/>
+    </marker>
+    <marker id="arrow_red" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#B42318"/>
+    </marker>
+    <marker id="arrow_slate" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#27394C"/>
+    </marker>
+  </defs>
+  <rect fill="#F7F9FC" height="1260" width="1850" x="0" y="0"/>
+  <rect fill="#2563EB" height="9" width="1850" x="0" y="0"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="700" letter-spacing="2px" text-anchor="start" x="56" y="55">04  /  END-TO-END SEQUENCE</text>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="39" font-weight="700" text-anchor="start" x="56" y="104">一次 Coding Run 的端到端时序</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="56" y="145">场景：trailcore run “修复失败的 pytest 测试”  ·  事务提交后的事实才能驱动下一步。</text>
+  <line stroke="#C9D4E2" stroke-width="1.5" x1="56" x2="1794" y1="168" y2="168"/>
+  <line stroke="#C9D4E2" stroke-width="1" x1="56" x2="1794" y1="1210" y2="1210"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" letter-spacing="1px" text-anchor="start" x="56" y="1240">TRAILCORE  /  SYSTEM DESIGN</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="end" x="1794" y="1240">箭头表示发生顺序；紫色表示 SQLite 已提交边界</text>
+  <rect fill="#FFFFFF" height="60" rx="9" ry="9" stroke="#C9D4E2" stroke-width="1.5" width="206" x="25" y="193"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="middle" x="128" y="229">CLI</text>
+  <line stroke="#C9D4E2" stroke-dasharray="5 7" stroke-width="1.5" x1="128" x2="128" y1="253" y2="1177"/>
+  <rect fill="#FFFFFF" height="60" rx="9" ry="9" stroke="#C9D4E2" stroke-width="1.5" width="206" x="279" y="193"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="middle" x="382" y="229">App</text>
+  <line stroke="#C9D4E2" stroke-dasharray="5 7" stroke-width="1.5" x1="382" x2="382" y1="253" y2="1177"/>
+  <rect fill="#FFFFFF" height="60" rx="9" ry="9" stroke="#C9D4E2" stroke-width="1.5" width="206" x="534" y="193"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="middle" x="637" y="229">SQLite / UoW</text>
+  <line stroke="#C9D4E2" stroke-dasharray="5 7" stroke-width="1.5" x1="637" x2="637" y1="253" y2="1177"/>
+  <rect fill="#FFFFFF" height="60" rx="9" ry="9" stroke="#C9D4E2" stroke-width="1.5" width="206" x="788" y="193"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="middle" x="891" y="229">Runner</text>
+  <line stroke="#C9D4E2" stroke-dasharray="5 7" stroke-width="1.5" x1="891" x2="891" y1="253" y2="1177"/>
+  <rect fill="#FFFFFF" height="60" rx="9" ry="9" stroke="#C9D4E2" stroke-width="1.5" width="206" x="1043" y="193"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="middle" x="1146" y="229">Context / Model</text>
+  <line stroke="#C9D4E2" stroke-dasharray="5 7" stroke-width="1.5" x1="1146" x2="1146" y1="253" y2="1177"/>
+  <rect fill="#FFFFFF" height="60" rx="9" ry="9" stroke="#C9D4E2" stroke-width="1.5" width="206" x="1295" y="193"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="middle" x="1398" y="229">ToolExecutor</text>
+  <line stroke="#C9D4E2" stroke-dasharray="5 7" stroke-width="1.5" x1="1398" x2="1398" y1="253" y2="1177"/>
+  <rect fill="#FFFFFF" height="60" rx="9" ry="9" stroke="#C9D4E2" stroke-width="1.5" width="206" x="1572" y="193"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="middle" x="1675" y="229">Sandbox / WS</text>
+  <line stroke="#C9D4E2" stroke-dasharray="5 7" stroke-width="1.5" x1="1675" x2="1675" y1="253" y2="1177"/>
+  <rect fill="#EEF2F7" height="34" rx="5" width="1798" x="25" y="279"/>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" text-anchor="start" x="45" y="302">A. 创建任务</text>
+  <rect fill="#EAF1FF" height="34" rx="5" width="1798" x="25" y="452"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" text-anchor="start" x="45" y="475">B. 模型决策</text>
+  <rect fill="#FFF3DB" height="34" rx="5" width="1798" x="25" y="676"/>
+  <text fill="#BC6907" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" text-anchor="start" x="45" y="699">C. 工具门禁与实际执行</text>
+  <rect fill="#E5F5F0" height="34" rx="5" width="1798" x="25" y="965"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="700" text-anchor="start" x="45" y="988">D. 闭环与终态</text>
+  <path d="M 128,341 L 382,341" fill="none" marker-end="url(#arrow_slate)" opacity="1" stroke="#27394C" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="255.0" y="331">01 输入用户目标</text>
+  <path d="M 382,384 L 637,384" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="509.5" y="374">02 提交 Session / Run / UserMessage</text>
+  <path d="M 382,427 L 891,427" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="636.5" y="417">03 启动 execute_run(run_id)</text>
+  <path d="M 891,510 L 637,510" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="764.0" y="500">04 获取 Lease + 已提交状态</text>
+  <path d="M 891,555 L 1146,555" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1018.5" y="545">05 构建 ContextSnapshot</text>
+  <path d="M 1146,600 L 891,600" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1018.5" y="590">06 返回完整 ModelResponse</text>
+  <path d="M 891,646 L 637,646" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="764.0" y="636">07 提交 Assistant + ToolCall 意图</text>
+  <path d="M 891,741 L 1398,741" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#BC6907" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1144.5" y="731">08 交付已提交的 ToolCall</text>
+  <path d="M 1398,788 L 637,788" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1017.5" y="778">09 PREPARED / 快照 / Attempt</text>
+  <path d="M 1398,839 L 1675,839" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#BC6907" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1536.5" y="829">10 已授权后执行工具</text>
+  <path d="M 1675,887 L 1398,887" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1536.5" y="877">11 返回观察结果 / UNKNOWN</text>
+  <path d="M 1398,937 L 637,937" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1017.5" y="927">12 提交 ToolResult / Ledger / Checkpoint</text>
+  <path d="M 1398,1024 L 891,1024" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1144.5" y="1014">13 已确认结果返回 Runner</text>
+  <path d="M 891,1072 L 1146,1072" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="1018.5" y="1062">14 下一轮重建 Context / 模型调用</text>
+  <path d="M 891,1122 L 637,1122" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="600" text-anchor="middle" x="764.0" y="1112">15 验证后提交最终状态</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="160" y="1197">可选模块不要求每次 Run 都使用：Skills、Memory、Hooks、MCP、Planning、Subagents、Verification 等按策略接入。</text>
+</svg>

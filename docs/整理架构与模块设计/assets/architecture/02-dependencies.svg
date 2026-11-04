@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="full" height="940" version="1.1" viewBox="0 0 1600 940" width="1600">
+  <defs>
+    <marker id="arrow_blue" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow_teal" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow_amber" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#BC6907"/>
+    </marker>
+    <marker id="arrow_violet" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#6941C6"/>
+    </marker>
+    <marker id="arrow_red" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#B42318"/>
+    </marker>
+    <marker id="arrow_slate" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#27394C"/>
+    </marker>
+  </defs>
+  <rect fill="#F7F9FC" height="940" width="1600" x="0" y="0"/>
+  <rect fill="#2563EB" height="9" width="1600" x="0" y="0"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="700" letter-spacing="2px" text-anchor="start" x="56" y="55">02  /  STATIC DEPENDENCIES</text>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="39" font-weight="700" text-anchor="start" x="56" y="104">源码依赖方向与组合根</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="56" y="145">运行时可以调用某个实现，并不意味着源码必须 import 该实现类。</text>
+  <line stroke="#C9D4E2" stroke-width="1.5" x1="56" x2="1544" y1="168" y2="168"/>
+  <line stroke="#C9D4E2" stroke-width="1" x1="56" x2="1544" y1="890" y2="890"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" letter-spacing="1px" text-anchor="start" x="56" y="920">TRAILCORE  /  SYSTEM DESIGN</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="end" x="1544" y="920">所有业务核心与适配器共同面向 Contracts / Ports</text>
+  <rect fill="#EEF2F7" height="116" rx="17" ry="17" stroke="none" stroke-width="0" width="1496" x="52" y="198"/>
+  <text fill="#27394C" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="71" y="229">进程入口与对象装配</text>
+  <rect fill="#FFFFFF" height="71" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="500" x="140" y="229"/>
+  <rect fill="#27394C" height="71" rx="3" ry="3" width="7" x="140" y="229"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="163" y="263">interfaces/cli → app/</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="start" x="163" y="291">命令、会话、Run 的应用入口</text>
+  <rect fill="#FFFFFF" height="71" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="550" x="905" y="229"/>
+  <rect fill="#2563EB" height="71" rx="3" ry="3" width="7" x="905" y="229"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="928" y="263">bootstrap / Composition Root</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="start" x="928" y="291">唯一集中构造具体 Adapter 的位置</text>
+  <rect fill="#EAF1FF" height="294" rx="17" ry="17" stroke="none" stroke-width="0" width="660" x="52" y="349"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="71" y="380">核心业务 / Port 使用方</text>
+  <rect fill="#FFFFFF" height="95" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="286" x="83" y="398"/>
+  <rect fill="#2563EB" height="95" rx="3" ry="3" width="7" x="83" y="398"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="106" y="432">runtime/  +  recovery/</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="106" y="460">状态调度 / 安全恢复</text>
+  <rect fill="#FFFFFF" height="95" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="286" x="397" y="398"/>
+  <rect fill="#2563EB" height="95" rx="3" ry="3" width="7" x="397" y="398"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="420" y="432">context/  +  sessions/</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="420" y="460">上下文 / 会话访问</text>
+  <rect fill="#FFFFFF" height="95" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="600" x="83" y="522"/>
+  <rect fill="#2563EB" height="95" rx="3" ry="3" width="7" x="83" y="522"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="106" y="556">tools/  +  security/</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="106" y="584">工具门禁 / 可信审批 / 不变量</text>
+  <rect fill="#E5F5F0" height="294" rx="17" ry="17" stroke="none" stroke-width="0" width="670" x="878" y="349"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="897" y="380">基础设施 / Port 实现方</text>
+  <rect fill="#FFFFFF" height="95" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="294" x="909" y="398"/>
+  <rect fill="#0F766E" height="95" rx="3" ry="3" width="7" x="909" y="398"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="932" y="432">models/  +  mcp/</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="932" y="460">ProviderAdapter / MCP Handler</text>
+  <rect fill="#FFFFFF" height="95" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="297" x="1220" y="398"/>
+  <rect fill="#0F766E" height="95" rx="3" ry="3" width="7" x="1220" y="398"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="1243" y="432">persistence/</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="15" font-weight="400" text-anchor="start" x="1243" y="460">SQLite / JSONL / Blob</text>
+  <rect fill="#FFFFFF" height="95" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="422" x="1000" y="522"/>
+  <rect fill="#0F766E" height="95" rx="3" ry="3" width="7" x="1000" y="522"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="1023" y="556">sandbox/  +  workspace/</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="1023" y="584">环境隔离 / 文件系统 / Git</text>
+  <rect fill="#F2ECFF" height="185" rx="17" ry="17" stroke="none" stroke-width="0" width="662" x="468" y="678"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="18" font-weight="700" text-anchor="start" x="487" y="709">稳定抽象层：向内依赖</text>
+  <rect fill="#FFFFFF" height="58" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="544" x="527" y="709"/>
+  <rect fill="#6941C6" height="58" rx="3" ry="3" width="7" x="527" y="709"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="700" text-anchor="start" x="550" y="743">ports/   —  抽象能力接口</text>
+  <rect fill="#FFFFFF" height="58" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="544" x="527" y="784"/>
+  <rect fill="#6941C6" height="58" rx="3" ry="3" width="7" x="527" y="784"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="700" text-anchor="start" x="550" y="818">contracts/   —  领域数据契约</text>
+  <path d="M 712,446 L 795,446 L 795,734 L 527,734" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="68" x="743.0" y="664"/>
+  <text fill="#6941C6" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="777" y="682">依赖抽象</text>
+  <path d="M 878,446 L 817,446 L 817,752 L 1071,752" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 799,767 L 799,784" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 1180,300 L 1180,348" fill="none" opacity="1" stroke="#2563EB" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <path d="M 1000,300 L 1000,334 L 624,334 L 624,349" fill="none" opacity="1" stroke="#2563EB" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <text fill="#B42318" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="17" font-weight="600" text-anchor="start" x="82" y="901">禁止：runtime → SDK / SQLite cursor / subprocess；允许：bootstrap → 具体实现</text>
+</svg>

@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="full" height="1280" version="1.1" viewBox="0 0 1660 1280" width="1660">
+  <defs>
+    <marker id="arrow_blue" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow_teal" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arrow_amber" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#BC6907"/>
+    </marker>
+    <marker id="arrow_violet" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#6941C6"/>
+    </marker>
+    <marker id="arrow_red" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#B42318"/>
+    </marker>
+    <marker id="arrow_slate" markerHeight="8" markerUnits="userSpaceOnUse" markerWidth="10" orient="auto" refX="9" refY="4">
+      <path d="M0,0 L9,4 L0,8 z" fill="#27394C"/>
+    </marker>
+  </defs>
+  <rect fill="#F7F9FC" height="1280" width="1660" x="0" y="0"/>
+  <rect fill="#2563EB" height="9" width="1660" x="0" y="0"/>
+  <text fill="#2563EB" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="700" letter-spacing="2px" text-anchor="start" x="56" y="55">05  /  AUTHORIZATION AND EXECUTION</text>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="39" font-weight="700" text-anchor="start" x="56" y="104">ToolCall：从模型意图到受控外部操作</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="400" text-anchor="start" x="56" y="145">硬规则先于 Hook；审批绑定参数与策略；PREPARED、preimage 和 Attempt 都先于副作用。</text>
+  <line stroke="#C9D4E2" stroke-width="1.5" x1="56" x2="1604" y1="168" y2="168"/>
+  <line stroke="#C9D4E2" stroke-width="1" x1="56" x2="1604" y1="1230" y2="1230"/>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" letter-spacing="1px" text-anchor="start" x="56" y="1260">TRAILCORE  /  SYSTEM DESIGN</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="400" text-anchor="end" x="1604" y="1260">紫色表示 SQLite 提交边界；红色表示不允许自动继续</text>
+  <rect fill="#FFFFFF" height="70" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="520" x="570" y="200"/>
+  <rect fill="#27394C" height="70" rx="3" ry="3" width="7" x="570" y="200"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="700" text-anchor="start" x="593" y="234">已提交的完整 ToolCall</text>
+  <path d="M 830,270 L 830,301" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="70" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="520" x="570" y="301"/>
+  <rect fill="#2563EB" height="70" rx="3" ry="3" width="7" x="570" y="301"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="593" y="335">Registry + Strict Schema Validation</text>
+  <path d="M 830,371 L 830,402" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="70" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="520" x="570" y="402"/>
+  <rect fill="#2563EB" height="70" rx="3" ry="3" width="7" x="570" y="402"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="593" y="436">可信 Mode / Hard Policy 预检</text>
+  <path d="M 570,437 L 418,437 L 418,511" fill="none" marker-end="url(#arrow_red)" opacity="1" stroke="#B42318" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="68" x="439.0" y="390"/>
+  <text fill="#B42318" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="473" y="408">DENY</text>
+  <rect fill="#FFFFFF" height="93" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="534" x="95" y="511"/>
+  <rect fill="#B42318" height="93" rx="3" ry="3" width="7" x="95" y="511"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="118" y="545">持久化拒绝事实 + ToolResult</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="118" y="573">不调用外部 Handler</text>
+  <path d="M 830,472 L 830,502" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="80" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="540" x="668" y="502"/>
+  <rect fill="#BC6907" height="80" rx="3" ry="3" width="7" x="668" y="502"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="691" y="536">可选 PreToolUse Hook</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="691" y="564">独立授权；必要时重新校验参数</text>
+  <path d="M 938,582 L 938,613" fill="none" marker-end="url(#arrow_blue)" opacity="1" stroke="#2563EB" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="82" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="536" x="670" y="613"/>
+  <rect fill="#2563EB" height="82" rx="3" ry="3" width="7" x="670" y="613"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="700" text-anchor="start" x="693" y="647">Final Policy：DENY / ASK / ALLOW</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="693" y="675">可信策略决定执行上限</text>
+  <path d="M 670,654 L 610,654 L 610,604" fill="none" marker-end="url(#arrow_red)" opacity="1" stroke="#B42318" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="68" x="579.0" y="610"/>
+  <text fill="#B42318" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="613" y="628">DENY</text>
+  <path d="M 1206,654 L 1260,654" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="65" x="1197.5" y="608"/>
+  <text fill="#BC6907" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="1230" y="626">ASK</text>
+  <rect fill="#FFFFFF" height="98" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="345" x="1259" y="613"/>
+  <rect fill="#BC6907" height="98" rx="3" ry="3" width="7" x="1259" y="613"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="19" font-weight="700" text-anchor="start" x="1282" y="647">ApprovalRequest</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="1282" y="675">等待用户 → 精确复核</text>
+  <path d="M 1431,711 L 1431,741 L 1154,741 L 1154,695" fill="none" marker-end="url(#arrow_amber)" opacity="1" stroke="#BC6907" stroke-dasharray="7 6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="107" x="1341.5" y="712"/>
+  <text fill="#BC6907" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="1395" y="730">同意后重新判定</text>
+  <path d="M 942,695 L 942,767" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="81" x="946.5" y="720"/>
+  <text fill="#0F766E" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="987" y="738">ALLOW</text>
+  <rect fill="#FFFFFF" height="72" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="584" x="650" y="767"/>
+  <rect fill="#6941C6" height="72" rx="3" ry="3" width="7" x="650" y="767"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="21" font-weight="700" text-anchor="start" x="673" y="801">① SQLite COMMIT：PREPARED</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="673" y="829">持久化精确操作意图、授权及参数引用</text>
+  <path d="M 942,839 L 942,858" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="74" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="584" x="650" y="858"/>
+  <rect fill="#6941C6" height="74" rx="3" ry="3" width="7" x="650" y="858"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="673" y="892">② Workspace preimage（按需）</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="673" y="920">先写入不可变 Blob，再持久确认快照引用</text>
+  <path d="M 942,932 L 942,950" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="72" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="584" x="650" y="950"/>
+  <rect fill="#6941C6" height="72" rx="3" ry="3" width="7" x="650" y="950"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="673" y="984">③ SQLite COMMIT：Attempt / RUNNING</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="673" y="1012">确认执行者 Fence 和执行尝试后，才对外派发</text>
+  <path d="M 942,1022 L 942,1041" fill="none" marker-end="url(#arrow_teal)" opacity="1" stroke="#0F766E" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="88" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="584" x="650" y="1041"/>
+  <rect fill="#0F766E" height="88" rx="3" ry="3" width="7" x="650" y="1041"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="673" y="1075">④ Handler → Sandbox / Workspace / MCP</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="673" y="1103">在数据库事务之外执行真实操作</text>
+  <path d="M 650,1085 L 568,1085" fill="none" marker-end="url(#arrow_red)" opacity="1" stroke="#B42318" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="25" rx="5" ry="5" stroke="none" stroke-width="0" width="107" x="552.5" y="1047"/>
+  <text fill="#B42318" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="14" font-weight="600" text-anchor="middle" x="606" y="1065">UNKNOWN</text>
+  <rect fill="#FFFFFF" height="88" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="477" x="92" y="1041"/>
+  <rect fill="#B42318" height="88" rx="3" ry="3" width="7" x="92" y="1041"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="115" y="1075">UNKNOWN：暂停对账</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="115" y="1103">不得根据超时断定操作未执行</text>
+  <path d="M 942,1129 L 942,1148" fill="none" marker-end="url(#arrow_violet)" opacity="1" stroke="#6941C6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+  <rect fill="#FFFFFF" height="72" rx="13" ry="13" stroke="#C9D4E2" stroke-width="1.5" width="584" x="650" y="1148"/>
+  <rect fill="#6941C6" height="72" rx="3" ry="3" width="7" x="650" y="1148"/>
+  <text fill="#122033" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="20" font-weight="700" text-anchor="start" x="673" y="1182">⑤ SQLite COMMIT：ToolResult + Ledger</text>
+  <text fill="#64748B" font-family="Noto Sans CJK SC, Microsoft YaHei, PingFang SC, sans-serif" font-size="16" font-weight="400" text-anchor="start" x="673" y="1210">一并确认 ToolMessage / RunEvent / Checkpoint</text>
+</svg>
